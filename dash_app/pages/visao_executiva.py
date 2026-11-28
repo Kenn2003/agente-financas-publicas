@@ -147,7 +147,6 @@ def layout():
         [
             html.Div(
                 [
-                    html.Div("INTELIGÊNCIA FISCAL · PALMAS/TO", className="exec-eyebrow"),
                     html.H1("Visão executiva", className="exec-title"),
                     html.P(
                         "Acompanhe receitas e despesas com critérios transparentes, período explícito e ressalvas de qualidade visíveis.",

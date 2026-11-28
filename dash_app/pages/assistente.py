@@ -1,14 +1,27 @@
-"""Chat temporário com validação de privacidade antes do orquestrador."""
+"""Chat por agentes, com validação de privacidade antes do orquestrador."""
 import re
 import unicodedata
 
 import dash
 from dash import Input, Output, State, callback, ctx, dcc, html, no_update
 
-from dash_app.components.base import cabecalho, nota, painel, rodape
-
 
 dash.register_page(__name__, path="/assistente", name="Assistente", order=7)
+
+
+AGENTES_UI = {
+    "receitas": {"area": "Receitas", "pessoa": "Karyne", "avatar": "receitas.webp", "foco": "Arrecadação municipal"},
+    "despesas": {"area": "Despesas", "pessoa": "Kenneth", "avatar": "despesas.webp", "foco": "Execução orçamentária"},
+    "licitacoes": {"area": "Licitações", "pessoa": "Arthur", "avatar": "licitacoes.webp", "foco": "Compras públicas"},
+    "contratos": {"area": "Contratos", "pessoa": "Matheus", "avatar": "contratos.webp", "foco": "Contratos e vínculos"},
+    "divida_ativa": {"area": "Dívida Ativa", "pessoa": "Rafael", "avatar": "divida-ativa.webp", "foco": "Indicadores agregados"},
+}
+
+SUGESTOES = {
+    "assist-sugestao-receitas": "Como evoluíram as receitas registradas nos exercícios disponíveis?",
+    "assist-sugestao-despesas": "Quais tendências aparecem na execução das despesas?",
+    "assist-sugestao-compras": "Quais padrões aparecem nas licitações e nos contratos disponíveis?",
+}
 
 
 def _normalizar(texto):
@@ -28,46 +41,169 @@ def validar_pergunta(pergunta):
     return None
 
 
-def _mensagem(role, content, meta=None):
+def _avatar_agente(agente):
+    dados = AGENTES_UI.get(agente)
+    if not dados:
+        return html.Div("FP", className="chat-avatar chat-avatar-brand", **{"aria-hidden": "true"})
+    return html.Img(
+        src=f"/assets/media/avatars/{dados['avatar']}",
+        alt=f"Avatar de {dados['pessoa']}, agente de {dados['area']}",
+        className="chat-avatar chat-avatar-agent",
+    )
+
+
+def _mensagem(role, content, meta=None, agente=None):
     user = role == "user"
-    classe = "chat-message chat-user" if user else "chat-message chat-assistant"
-    blocos = [html.Div("Você" if user else "Assistente", className="chat-author"), html.Div(content, className="chat-copy")]
+    if user:
+        avatar = html.Div("VOCÊ", className="chat-avatar chat-avatar-user", **{"aria-hidden": "true"})
+        autor = "Você"
+    elif agente in AGENTES_UI:
+        dados = AGENTES_UI[agente]
+        avatar = _avatar_agente(agente)
+        autor = f"{dados['area']} · {dados['pessoa']}"
+    else:
+        avatar = _avatar_agente(None)
+        autor = "FinPalmas IA"
+
+    blocos = [html.Div(autor, className="chat-author"), html.Div(content, className="chat-copy")]
     if meta:
         blocos.append(html.Div(meta, className="chat-meta"))
-    return html.Article(blocos, className=classe)
+    return html.Article(
+        [avatar, html.Div(blocos, className="chat-bubble")],
+        className="chat-turn chat-turn-user" if user else "chat-turn chat-turn-assistant",
+    )
+
+
+def _boas_vindas():
+    return html.Div([
+        html.Div("FP", className="chat-avatar chat-avatar-brand chat-welcome-mark", **{"aria-hidden": "true"}),
+        html.Div([
+            html.Div("FINPALMAS IA", className="chat-author"),
+            html.H2("Olá! O que você quer entender?"),
+            html.P("Faça uma pergunta sobre as informações públicas disponíveis. O sistema seleciona os especialistas necessários e mostra quem respondeu."),
+            html.Div([
+                html.Button([html.Strong("Receitas"), html.Span("Evolução por exercício")], id="assist-sugestao-receitas", n_clicks=0, type="button", className="chat-suggestion"),
+                html.Button([html.Strong("Despesas"), html.Span("Execução registrada")], id="assist-sugestao-despesas", n_clicks=0, type="button", className="chat-suggestion"),
+                html.Button([html.Strong("Compras públicas"), html.Span("Licitações e contratos")], id="assist-sugestao-compras", n_clicks=0, type="button", className="chat-suggestion"),
+            ], className="chat-suggestions"),
+        ], className="chat-welcome-copy"),
+    ], className="chat-welcome")
+
+
+def _agente_disponivel(agente):
+    dados = AGENTES_UI[agente]
+    return html.Div([
+        _avatar_agente(agente),
+        html.Span([html.Strong(dados["area"]), html.Small(dados["foco"])], className="assistant-agent-copy"),
+        html.Span(className="assistant-agent-dot", **{"aria-label": "Disponível sob demanda"}),
+    ], className="assistant-agent-card")
 
 
 def layout():
     return html.Div([
-        cabecalho("Assistente", "Pergunte sobre totais e tendências de receitas, despesas, licitações, contratos e dívida ativa."),
-        html.Div([html.Span("CONSULTA SOB DEMANDA", className="exec-badge"), html.Span("Ao enviar uma pergunta válida, o texto é encaminhado ao Gemini e aos agentes locais para gerar uma resposta agregada." )], className="exec-status"),
-        painel("Conversa", "O histórico fica apenas na memória desta página; limpar ou recarregar remove a conversa.", html.Div([
-            dcc.Store(id="assist-historico", data=[], storage_type="memory"),
-            dcc.Loading(html.Div(id="assist-transcript", children=html.Div("Faça uma pergunta agregada para começar.", className="chat-empty"), className="chat-transcript", role="log", **{"aria-live": "polite"}), type="circle", color="#C5E86C"),
+        html.Aside([
+            dcc.Link([
+                html.Img(src="/assets/media/finpalmas-logo.png", alt="FinPalmas", className="assistant-logo"),
+                html.Span("INTELIGÊNCIA PÚBLICA", className="assistant-brand-caption"),
+            ], href="/", className="assistant-brand"),
+            dcc.Link([html.Span("←", **{"aria-hidden": "true"}), html.Span("Voltar ao painel")], href="/", className="assistant-back-link"),
+            html.Button([
+                html.Span("＋", className="assistant-new-icon", **{"aria-hidden": "true"}),
+                html.Span("Nova conversa"),
+            ], id="assist-limpar", n_clicks=0, type="button", className="assistant-new-chat"),
             html.Div([
-                html.Label("Sua pergunta", htmlFor="assist-pergunta", className="chat-author"),
-                dcc.Textarea(id="assist-pergunta", placeholder="Ex.: Como evoluíram as receitas nos exercícios disponíveis?", maxLength=600, className="chat-input"),
-                html.Div([html.Span("Não inclua dados pessoais ou pedidos sobre registros individuais.", className="chat-hint"), html.Div([html.Button("Limpar", id="assist-limpar", n_clicks=0, className="page-button page-button-quiet"), html.Button("Enviar pergunta", id="assist-enviar", n_clicks=0, className="page-button", type="button")], className="chat-actions")], className="chat-compose-footer"),
-                html.Div(id="assist-feedback", className="exec-inline-note", role="status"),
-            ], className="chat-compose"),
-        ], className="chat-shell")),
-        painel("Privacidade e limites", "Controles herdados do Assistente Streamlit do projeto.", html.Div([
-            html.Div([html.Strong("Filtro local antes do envio"), html.P("Perguntas com identificadores, nomes, fornecedores e pedidos individualizados são recusadas antes de chamar o modelo." )], className="page-explainer"),
-            html.Div([html.Strong("Resposta exploratória"), html.P("Respostas de IA podem conter erros. Confirme critérios e valores nas bases e documentos oficiais." )], className="page-explainer"),
-        ], className="page-explainer-grid")),
-        nota("A pergunta válida é enviada ao provedor Gemini. Não envie informações pessoais, sigilosas ou que não devam sair do ambiente local."),
-        rodape("A interface não persiste conversa no servidor e cria o orquestrador por solicitação para não compartilhar histórico de modelo entre sessões."),
-    ], className="exec-dashboard page-dashboard")
+                html.Span("SEUS ESPECIALISTAS", className="assistant-side-label"),
+                *[_agente_disponivel(agente) for agente in AGENTES_UI],
+            ], className="assistant-agents-list"),
+            html.Div([
+                html.Span(className="assistant-privacy-icon", **{"aria-hidden": "true"}),
+                html.Div([
+                    html.Strong("Consulta agregada"),
+                    html.P("Perguntas com dados pessoais ou registros individuais são bloqueadas antes do envio."),
+                ], className="assistant-privacy-copy"),
+            ], className="assistant-privacy-card"),
+            html.Div([html.Span(className="assistant-local-dot"), html.Span("Sessão temporária")], className="assistant-session-status"),
+        ], className="assistant-sidebar", **{"aria-label": "Recursos do assistente"}),
+        html.Main([
+            html.Header([
+                html.Div([
+                    html.Div([html.Span("FINPALMAS"), html.Span("/"), html.Span("ASSISTENTE")], className="assistant-breadcrumb"),
+                    html.H1("Assistente FinPalmas"),
+                    html.P("Converse com agentes especializados em dados fiscais públicos."),
+                ], className="assistant-heading-copy"),
+                html.Div([html.Span(className="assistant-live-dot"), html.Span("Agentes sob demanda")], className="assistant-live-pill"),
+                html.Div([
+                    dcc.Link("← Painel", href="/", className="assistant-mobile-back"),
+                    html.Button("Nova conversa", id="assist-limpar-mobile", n_clicks=0, type="button", className="assistant-mobile-clear"),
+                ], className="assistant-mobile-actions"),
+            ], className="assistant-topbar"),
+            dcc.Store(id="assist-historico", data=[], storage_type="memory"),
+            dcc.Loading(html.Div(
+                id="assist-transcript",
+                children=_boas_vindas(),
+                className="assistant-transcript",
+                role="log",
+                **{"aria-live": "polite", "aria-relevant": "additions text"},
+            ), type="circle", color="#B8E90B"),
+            html.Footer([
+                html.Div([
+                    html.Label("Sua pergunta", htmlFor="assist-pergunta", className="visually-hidden"),
+                    dcc.Textarea(
+                        id="assist-pergunta",
+                        placeholder="Pergunte sobre receitas, despesas, licitações, contratos ou dívida ativa...",
+                        maxLength=600,
+                        className="assistant-composer-input",
+                    ),
+                    html.Div([
+                        html.Span("Não inclua dados pessoais ou solicitações individualizadas.", className="assistant-composer-hint"),
+                        html.Div([
+                            html.Span("0/600", id="assist-contagem", className="assistant-char-count"),
+                            html.Button([
+                                html.Span("Enviar pergunta"),
+                                html.Span(className="assistant-send-icon", **{"aria-hidden": "true"}),
+                            ], id="assist-enviar", n_clicks=0, type="button", className="assistant-send-button"),
+                        ], className="assistant-composer-actions"),
+                    ], className="assistant-composer-bottom"),
+                ], className="assistant-composer"),
+                html.Div([
+                    html.Span("Resposta exploratória: confirme valores nas fontes oficiais."),
+                    html.Div(id="assist-feedback", className="assistant-feedback", role="status", **{"aria-live": "polite"}),
+                ], className="assistant-disclaimer"),
+            ], className="assistant-compose-area"),
+        ], className="assistant-main"),
+    ], className="assistant-fullscreen page-assistant")
 
 
-@callback(Output("assist-historico", "data"), Output("assist-transcript", "children"), Output("assist-pergunta", "value"), Output("assist-feedback", "children"), Input("assist-enviar", "n_clicks"), Input("assist-limpar", "n_clicks"), State("assist-pergunta", "value"), State("assist-historico", "data"), prevent_initial_call=True)
-def conversar(enviar, limpar, pergunta, historico):
+@callback(Output("assist-pergunta", "value"), [Input(id, "n_clicks") for id in SUGESTOES], prevent_initial_call=True)
+def preencher_sugestao(*_cliques):
+    return SUGESTOES.get(ctx.triggered_id, no_update)
+
+
+@callback(Output("assist-contagem", "children"), Input("assist-pergunta", "value"))
+def contar_caracteres(pergunta):
+    return f"{len(pergunta or '')}/600"
+
+
+@callback(
+    Output("assist-historico", "data"),
+    Output("assist-transcript", "children"),
+    Output("assist-pergunta", "value"),
+    Output("assist-feedback", "children"),
+    Input("assist-enviar", "n_clicks"),
+    Input("assist-limpar", "n_clicks"),
+    Input("assist-limpar-mobile", "n_clicks"),
+    State("assist-pergunta", "value"),
+    State("assist-historico", "data"),
+    prevent_initial_call=True,
+)
+def conversar(_enviar, _limpar, _limpar_mobile, pergunta, historico):
     historico = list(historico or [])
-    if ctx.triggered_id == "assist-limpar":
-        return [], html.Div("Faça uma pergunta agregada para começar.", className="chat-empty"), "", "Conversa limpa desta sessão."
+    if ctx.triggered_id in {"assist-limpar", "assist-limpar-mobile"}:
+        return [], _boas_vindas(), "", "Conversa limpa desta sessão."
+
     mensagem = validar_pergunta(pergunta or "")
     if mensagem:
-        return historico, no_update, pergunta, "A pergunta não foi enviada ao provedor."
+        return historico, no_update, pergunta, mensagem
 
     historico.append({"role": "user", "content": pergunta.strip()})
     try:
@@ -78,16 +214,40 @@ def conversar(enviar, limpar, pergunta, historico):
         resposta = str(resultado.get("resposta") or "Não foi possível obter uma resposta.")
         status = str(resultado.get("status", "erro_execucao"))
         tarefas = resultado.get("agentes_acionados", [])
-        agentes = [t.get("agente") if isinstance(t, dict) else str(t) for t in tarefas]
-        rotulos = {"receitas": "Receitas", "despesas": "Despesas", "licitacoes": "Licitações", "contratos": "Contratos", "divida_ativa": "Dívida ativa"}
-        meta = "Agentes consultados: " + ", ".join(rotulos.get(a, a) for a in agentes) if agentes else ""
-        if status == "parcial":
-            meta = (meta + " · Resposta parcial; um ou mais agentes não concluíram.").strip(" ·")
+        respostas_por_agente = resultado.get("respostas_por_agente")
+        observacoes = resultado.get("observacoes", [])
+
+        if isinstance(respostas_por_agente, dict) and respostas_por_agente:
+            for agente, texto in respostas_por_agente.items():
+                dados = AGENTES_UI.get(agente)
+                meta = f"Especialista em {dados['foco'].lower()}" if dados else "Resposta de agente especializado"
+                if status == "parcial":
+                    meta += " · consulta parcial"
+                historico.append({
+                    "role": "assistant",
+                    "agent": agente,
+                    "content": str(texto),
+                    "status": status,
+                    "meta": meta,
+                })
+            for observacao in observacoes:
+                historico.append({
+                    "role": "assistant",
+                    "content": str(observacao),
+                    "status": status,
+                    "meta": "Nota da consulta",
+                })
+        else:
+            rotulos = [AGENTES_UI.get(a, {}).get("area", a) for a in tarefas]
+            meta = "Agentes consultados: " + ", ".join(rotulos) if rotulos else ""
+            if status == "parcial":
+                meta = (meta + " · Resposta parcial; um ou mais agentes não concluíram.").strip(" ·")
+            historico.append({"role": "assistant", "content": resposta, "status": status, "meta": meta})
     except Exception:
         status = "erro_execucao"
         resposta = "Não consegui consultar os agentes agora. Verifique a configuração local do Gemini e tente novamente."
-        meta = ""
+        historico.append({"role": "assistant", "content": resposta, "status": status, "meta": "A consulta não foi concluída."})
 
-    historico.append({"role": "assistant", "content": resposta, "status": status, "meta": meta})
-    conteudo = [_mensagem(item["role"], item["content"], item.get("meta")) for item in historico]
-    return historico, conteudo, "", "Consulta concluída." if status not in {"erro_execucao", "erro_roteamento"} else "O serviço não concluiu a consulta."
+    conteudo = [_mensagem(item["role"], item["content"], item.get("meta"), item.get("agent")) for item in historico]
+    feedback = "Consulta concluída." if status not in {"erro_execucao", "erro_roteamento"} else "O serviço não concluiu a consulta."
+    return historico, conteudo, "", feedback

@@ -234,6 +234,7 @@ class Orquestrador:
 
         respostas = {}
         falhas = []
+        observacoes = []
 
         for tarefa in tarefas:
             nome = tarefa["agente"]
@@ -299,6 +300,8 @@ class Orquestrador:
             return {
                 "status": "erro_execucao",
                 "agentes_acionados": selecionados,
+                "respostas_por_agente": respostas,
+                "observacoes": observacoes,
                 "resposta": (
                     "Os agentes selecionados não "
                     "conseguiram concluir a consulta."
@@ -316,8 +319,8 @@ class Orquestrador:
                 for nome, texto in respostas.items()
             )
 
-            resposta_final += (
-                "\n\n**Observação:** Os indicadores "
+            observacao = (
+                "**Observação:** Os indicadores "
                 "de receitas e despesas podem utilizar "
                 "bases e critérios temporais distintos. "
                 "Não representam automaticamente um "
@@ -325,6 +328,8 @@ class Orquestrador:
                 "Valores inscritos em dívida ativa não equivalem "
                 "a receitas arrecadadas ou saldos atualizados."
             )
+            observacoes.append(observacao)
+            resposta_final += "\n\n" + observacao
 
 
         governanca = None
@@ -335,8 +340,8 @@ class Orquestrador:
                 2026
             )
 
-            resposta_final += (
-                "\n\n**Governança — IPTU Social**\n"
+            observacao = (
+                "**Governança — IPTU Social**\n"
                 "- Decisão: revisão humana.\n"
                 "- Cobrança individualizada: não autorizada.\n"
                 "- Situação cadastral: não verificada.\n"
@@ -344,15 +349,19 @@ class Orquestrador:
                 "- Indicadores territoriais não comprovam "
                 "elegibilidade individual."
             )
+            observacoes.append(observacao)
+            resposta_final += "\n\n" + observacao
 
 
         if falhas:
-            resposta_final += (
-                "\n\nConsulta parcial. Não foi possível "
+            observacao = (
+                "Consulta parcial. Não foi possível "
                 "obter resposta de: "
                 + ", ".join(falhas)
                 + "."
             )
+            observacoes.append(observacao)
+            resposta_final += "\n\n" + observacao
 
         return {
             "status": (
@@ -360,5 +369,7 @@ class Orquestrador:
             ),
             "agentes_acionados": selecionados,
             "resposta": resposta_final,
-            "governanca": governanca
+            "governanca": governanca,
+            "respostas_por_agente": respostas,
+            "observacoes": observacoes,
         }

@@ -15,7 +15,7 @@ colors:
   negative: "#E88278"
   realData: "#93B8D5"
   syntheticData: "#E1BD70"
-  estimatedData: "#B8A2E2"
+  estimatedData: "#A1A49A"
 typography:
   sans:
     fontFamily: '"Inter", "Segoe UI", system-ui, -apple-system, Arial, sans-serif'
@@ -58,7 +58,7 @@ An operational fiscal observatory: the restrained density of a public-sector bri
 
 ## Colors
 
-Charcoal background `#101210`, layered surfaces `#171A17` / `#1D211D`, borders `#303630`, off-white text `#F1F3ED`, and muted text `#B3B9B0` / `#818A80`. Lime `#C5E86C` marks the main series, selected navigation, and keyboard focus. Positive/negative indicators use `#8DCC79` / `#E88278`. Blue, amber, and lavender provenance colors identify recorded, synthetic, and estimated data; they are never used as unqualified performance signals. Charts inherit this palette and use transparent backgrounds.
+Charcoal background `#101210`, layered surfaces `#171A17` / `#1D211D`, borders `#303630`, off-white text `#F1F3ED`, and muted text `#B3B9B0` / `#818A80`. Lime `#C5E86C` marks the main series, selected navigation, and keyboard focus. Positive/negative indicators use `#8DCC79` / `#E88278`. Blue, amber, and neutral gray provenance colors identify recorded, synthetic, and estimated data; they are never used as unqualified performance signals. Charts inherit this palette and use transparent backgrounds.
 
 ## Typography
 

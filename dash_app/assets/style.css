@@ -21,7 +21,7 @@
   --t: 170ms cubic-bezier(.2, .7, .2, 1);
   --real: #93b8d5;
   --sintetico: #e1bd70;
-  --estimado: #b8a2e2;
+  --estimado: #a1a49a;
 }
 
 * { box-sizing: border-box; }
@@ -138,6 +138,9 @@ body {
 [role="option"][aria-selected="true"], [role="option"]:hover { color: var(--texto) !important; background: var(--surface-3) !important; }
 .exec-filter .dash-dropdown { color: var(--texto) !important; background: var(--surface-2) !important; border: 1px solid var(--borda) !important; min-height: 40px; }
 .exec-filter .dash-dropdown:focus { border-color: var(--acento) !important; outline: 2px solid var(--acento-suave) !important; }
+.map-dropdown.dash-dropdown { color: var(--texto) !important; background: var(--surface-2) !important; border: 1px solid var(--borda) !important; }
+.map-dropdown.dash-dropdown:focus-visible, .map-dropdown.dash-dropdown[data-state="open"] { border-color: var(--acento) !important; outline: 2px solid var(--acento-suave) !important; }
+.map-dropdown.dash-dropdown svg { color: var(--texto-2) !important; }
 .dash-dropdown-content { color: var(--texto) !important; background: var(--surface) !important; border: 1px solid var(--borda) !important; box-shadow: 0 14px 34px rgba(0,0,0,.48) !important; }
 .dash-dropdown-option { color: var(--texto-2) !important; background: transparent !important; }
 .dash-dropdown-option:hover, .dash-dropdown-option[data-highlighted] { color: var(--texto) !important; background: var(--surface-3) !important; }
@@ -178,6 +181,7 @@ body {
 :root {
   --bg: #070807;
   --surface: #111310;
+  --surface-1: var(--surface);
   --surface-2: #171916;
   --surface-3: #20231f;
   --borda: #292d27;
@@ -194,6 +198,21 @@ body {
   --sidebar-w: 270px;
   --raio: 16px;
   --sombra: 0 1px 0 rgba(255,255,255,.025) inset, 0 18px 44px rgba(0,0,0,.3);
+  /* Alinha os componentes novos do Dash com os tokens do FinPalmas. */
+  --Dash-Fill-Inverse-Strong: var(--surface-2);
+  --Dash-Stroke-Strong: var(--borda);
+  --Dash-Fill-Primary-Hover: var(--surface-3);
+  --Dash-Text-Weak: var(--texto-2);
+  --Dash-Fill-Interactive-Strong: var(--acento);
+  --Dash-Text-Primary: var(--texto);
+  --Dash-Fill-Interactive-Weak: var(--acento-suave);
+  --Dash-Shading-Strong: rgba(0, 0, 0, .48);
+  --Dash-Fill-Disabled: var(--borda-suave);
+  --Dash-Text-Disabled: var(--texto-3);
+  --Dash-Shading-Weak: rgba(0, 0, 0, .25);
+  --Dash-Fill-Primary-Active: var(--surface-3);
+  --Dash-Text-Strong: var(--texto);
+  --Dash-Stroke-Weak: var(--borda-suave);
 }
 
 body { font-family: "Inter", "Helvetica Neue", Helvetica, "Segoe UI", system-ui, sans-serif; background: var(--bg); }
@@ -236,12 +255,17 @@ body { font-family: "Inter", "Helvetica Neue", Helvetica, "Segoe UI", system-ui,
 .access-intro, .access-login { position: fixed; inset: 0; z-index: 1000; min-height: 100vh; min-height: 100dvh; }
 .access-intro { display: grid; place-items: center; overflow: hidden; background: #030403; }
 .intro-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #030403; }
+.intro-skip { position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); z-index: 2; min-height: 44px; padding: 0 17px; border: 1px solid rgba(197,232,108,.56); border-radius: 999px; color: #f4f5f0; background: rgba(8,10,6,.82); font: inherit; font-size: .78rem; font-weight: 620; cursor: pointer; backdrop-filter: blur(12px); transition: border-color var(--t), background var(--t), transform var(--t); }
+.intro-skip:hover, .intro-skip:focus-visible { transform: translateY(-1px); border-color: var(--acento); background: rgba(18,22,12,.96); outline: 2px solid rgba(197,232,108,.3); outline-offset: 3px; }
 .access-login { display: grid; place-items: center; overflow: auto; padding: 35px 18px; color: var(--texto); background: radial-gradient(ellipse at 50% 35%, #141611 0, #080908 43%, #030403 76%); }
 .login-card { display: grid; width: min(100%, 430px); gap: 10px; padding: clamp(27px, 5vw, 43px); border: 1px solid #262924; border-radius: 18px; background: rgba(12,13,11,.9); box-shadow: 0 24px 90px rgba(0,0,0,.55), 0 1px 0 rgba(255,255,255,.04) inset; animation: login-in 520ms cubic-bezier(.16,1,.3,1) both; }
 .login-logo { width: min(74%, 240px); height: auto; margin: 0 auto 18px; }
 .login-eyebrow { margin-bottom: 2px; color: var(--acento); text-align: center; font-size: .61rem; font-weight: 700; letter-spacing: .17em; }
 .login-card h1 { margin: 0; color: #f4f5f0; text-align: center; font-size: 1.55rem; font-weight: 580; letter-spacing: -.045em; }
 .login-card > p { margin: 0 0 10px; color: #858980; text-align: center; font-size: .8rem; line-height: 1.5; }
+.login-card > .login-demo-hint { margin: 2px 0 3px; padding: 10px 12px; border: 1px solid rgba(197,232,108,.2); border-radius: 8px; color: #b9bdb2; background: rgba(197,232,108,.055); font-size: .74rem; }
+.login-demo-hint strong { color: var(--acento); font-weight: 650; }
+.login-demo-hint code { color: #f0f2ea; font-family: inherit; font-size: .76rem; }
 .login-card label { margin: 2px 0 -6px; color: #b8bbb3; font-size: .72rem; font-weight: 560; }
 .login-input { min-height: 47px; padding: 0 13px; border: 1px solid #30332d; border-radius: 8px; color: var(--texto); background: #151714; font: inherit; font-size: .82rem; }
 .login-input::placeholder { color: #6d7269; }
@@ -250,6 +274,12 @@ body { font-family: "Inter", "Helvetica Neue", Helvetica, "Segoe UI", system-ui,
 .login-submit:hover { transform: translateY(-1px); background: #c9f52e; }
 .login-notice { min-height: 0; color: transparent; font-size: .75rem; }
 .login-notice-error { padding: 9px 10px; border: 1px solid rgba(237,111,92,.3); border-radius: 7px; color: #ef9e91; background: rgba(237,111,92,.08); }
+
+/* Menu móvel por sobreposição, mantendo o conteúdo sempre em uma coluna. */
+.mobile-nav-toggle, .mobile-nav-backdrop { display: none; }
+.modebar-btn:hover path, .modebar-btn:focus path, .modebar-btn.active path { fill: var(--acento) !important; }
+.btn-primary, .btn-outline-primary { --bs-btn-color: #090b05; --bs-btn-bg: var(--acento); --bs-btn-border-color: var(--acento); --bs-btn-hover-bg: var(--acento-hover); --bs-btn-hover-border-color: var(--acento-hover); }
+.form-control:focus, .form-select:focus { border-color: var(--acento) !important; box-shadow: 0 0 0 .2rem var(--acento-suave) !important; }
 
 @keyframes login-in { from { opacity: 0; transform: translateY(12px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes intro-fade-out { to { opacity: 0; visibility: hidden; } }
@@ -279,4 +309,46 @@ body { font-family: "Inter", "Helvetica Neue", Helvetica, "Segoe UI", system-ui,
 }
 @media (prefers-reduced-motion: reduce) {
   .login-card, .access-intro, .access-login { animation: none !important; }
+}
+
+@media (max-width: 950px) {
+  .mobile-nav-toggle { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 9px; min-height: 44px; padding: 0 13px; border: 1px solid var(--borda); border-radius: 10px; color: var(--texto); background: var(--surface); font: inherit; font-size: .78rem; font-weight: 620; cursor: pointer; }
+  .mobile-nav-toggle:hover, .mobile-nav-toggle:focus-visible { border-color: var(--acento-borda); color: var(--acento); }
+  .mobile-nav-icon, .mobile-nav-icon::before, .mobile-nav-icon::after { display: block; width: 18px; height: 2px; border-radius: 2px; background: currentColor; }
+  .mobile-nav-icon { position: relative; }
+  .mobile-nav-icon::before, .mobile-nav-icon::after { position: absolute; left: 0; content: ""; }
+  .mobile-nav-icon::before { top: -6px; }
+  .mobile-nav-icon::after { top: 6px; }
+  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 1200; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; width: min(310px, 84vw); height: 100vh; height: 100dvh; max-height: none; padding: 20px 16px 16px; overflow-x: hidden; overflow-y: auto; border-right: 1px solid var(--borda); border-bottom: 0; transform: translateX(-105%); transition: transform 220ms cubic-bezier(.2,.7,.2,1); }
+  .sidebar.sidebar-open { transform: translateX(0); }
+  /* O backdrop é o estado visual autoritativo do menu no Dash. */
+  .app-shell:has(#mobile-nav-backdrop.mobile-nav-backdrop-open) #sidebar-nav { transform: translateX(0); }
+  .marca { flex: none; width: auto; min-height: 68px; padding: 7px 4px 19px; margin: 0 0 10px; border-right: 0; border-bottom: 1px solid var(--borda-suave); }
+  .marca-logo { width: min(100%, 216px); max-height: 49px; }
+  .nav-grupo-titulo { display: block; flex: none; margin: 15px 9px 5px; }
+  .sidebar a { flex: none; width: 100%; min-width: 0; margin: 0; padding: 10px 12px; font-size: .87rem; }
+  .sidebar-rodape { display: flex; margin-top: auto; }
+  .mobile-nav-backdrop-open { position: fixed; inset: 0; z-index: 1190; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: rgba(0,0,0,.62); backdrop-filter: blur(2px); cursor: pointer; }
+  .conteudo { width: 100%; margin-left: 0; }
+  .topbar { justify-content: flex-start; }
+  .global-search-wrap { width: min(420px, 60vw); margin-left: auto; }
+}
+
+@media (max-width: 620px) {
+  .conteudo { padding: 12px 12px 26px; }
+  .topbar { gap: 8px; padding: 0 0 12px; margin-bottom: 17px; }
+  .mobile-nav-toggle { width: 44px; min-width: 44px; padding: 0; font-size: 0; }
+  .mobile-nav-icon { font-size: 0; }
+  .global-search-wrap { min-width: 0; width: auto; flex: 1; }
+  .global-search-input { min-height: 42px; font-size: .77rem; }
+  .profile-avatar { width: 40px; height: 40px; }
+  .exec-heading { margin-bottom: 13px; }
+  .exec-title { font-size: clamp(1.55rem, 7vw, 2rem); }
+  .exec-subtitle { font-size: .82rem; }
+  .access-intro { padding: 16px; }
+  .intro-video { position: relative; inset: auto; width: 100%; height: auto; max-height: 54dvh; object-fit: contain; }
+  .access-login { padding: max(20px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom)); }
+  .login-card { width: min(100%, 390px); padding: 25px 20px; }
+  .login-logo { width: min(68%, 205px); margin-bottom: 13px; }
+  .login-card h1 { font-size: 1.4rem; }
 }

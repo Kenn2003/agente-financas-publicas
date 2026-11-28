@@ -1,5 +1,6 @@
 """Aplicação local FinPalmas: navegação, acesso demonstrativo e páginas analíticas."""
 from pathlib import Path
+import socket
 import unicodedata
 
 import dash
@@ -37,7 +38,7 @@ def servir_mapa(nome):
 GRUPOS = {
     "ANÁLISE FISCAL": {"Visão Executiva", "Receitas", "Despesas", "Dívida Ativa"},
     "CONTROLE PÚBLICO": {"Contratos e Licitações", "Auditoria do Agente"},
-    "INTELIGÊNCIA E GESTÃO": {"Mapa Territorial", "Assistente", "Governança", "Dados e Documentação"},
+    "INTELIGÊNCIA E GESTÃO": {"Mapa Territorial", "Governança", "Dados e Documentação"},
 }
 
 
@@ -73,12 +74,20 @@ def menu():
             className="sidebar-rodape",
         )
     )
-    return html.Nav(itens, className="sidebar", **{"aria-label": "Navegação principal"})
+    return html.Nav(itens, id="sidebar-nav", className="sidebar", **{"aria-label": "Navegação principal"})
 
 
 def topbar():
     return html.Header(
         [
+            html.Button(
+                [html.Span(className="mobile-nav-icon"), html.Span("Menu")],
+                id="mobile-nav-toggle",
+                n_clicks=0,
+                type="button",
+                className="mobile-nav-toggle",
+                **{"aria-label": "Abrir menu de navegação", "aria-expanded": "false", "aria-controls": "sidebar-nav"},
+            ),
             html.Div(
                 [
                     html.Label("Pesquisar páginas do FinPalmas", htmlFor="global-search", className="visually-hidden"),
@@ -136,6 +145,13 @@ def layout():
                         className="intro-video",
                         **{"aria-label": "Animação de abertura do FinPalmas"},
                     ),
+                    html.Button(
+                        "Pular abertura e ir para o acesso",
+                        id="access-skip-intro",
+                        n_clicks=0,
+                        type="button",
+                        className="intro-skip",
+                    ),
                 ],
                 id="access-intro",
                 className="access-intro",
@@ -148,6 +164,10 @@ def layout():
                             html.Div("INTELIGÊNCIA PÚBLICA · PALMAS/TO", className="login-eyebrow"),
                             html.H1("Acesso ao sistema"),
                             html.P("Entre para visualizar os indicadores e análises de Palmas."),
+                            html.P(
+                                [html.Strong("Acesso demonstrativo"), html.Br(), html.Code("Usuário: admin · Senha: 12345")],
+                                className="login-demo-hint",
+                            ),
                             html.Label("Usuário", htmlFor="login-user"),
                             dcc.Input(id="login-user", type="text", placeholder="Digite seu usuário", autoComplete="username", className="login-input"),
                             html.Label("Senha", htmlFor="login-password"),
@@ -164,9 +184,27 @@ def layout():
             html.Div(
                 [
                     menu(),
+                    html.Button(
+                        "Fechar menu",
+                        id="mobile-nav-backdrop",
+                        n_clicks=0,
+                        type="button",
+                        className="mobile-nav-backdrop",
+                        **{"aria-label": "Fechar menu de navegação", "tabIndex": -1},
+                    ),
                     html.Main(
                         [topbar(), dash.page_container],
                         className="conteudo",
+                    ),
+                    dcc.Link(
+                        [
+                            html.Span(className="floating-assistant-icon", **{"aria-hidden": "true"}),
+                            html.Span("Abrir assistente FinPalmas", className="visually-hidden"),
+                        ],
+                        href="/assistente",
+                        id="floating-assistant-link",
+                        className="floating-assistant-link",
+                        title="Abrir assistente FinPalmas",
                     ),
                 ],
                 id="app-shell",
@@ -180,11 +218,49 @@ def layout():
 app.layout = layout
 
 
-_PAGINAS_NAV = sorted(dash.page_registry.values(), key=lambda p: p.get("order", 99))
+_PAGINAS_NAV = sorted(
+    (pagina for pagina in dash.page_registry.values() if pagina["path"] != "/assistente"),
+    key=lambda p: p.get("order", 99),
+)
 app.callback(
     [Output(f"nav-{pagina['module'].rsplit('.', 1)[-1]}", "className") for pagina in _PAGINAS_NAV],
     Input("nav-location", "pathname"),
 )(lambda caminho: ["ativo" if pagina["path"] == caminho else "" for pagina in _PAGINAS_NAV])
+
+
+@app.callback(Output("app-shell", "className"), Input("nav-location", "pathname"))
+def alternar_modo_assistente(caminho):
+    return "app-shell app-shell-assistente" if caminho == "/assistente" else "app-shell"
+
+
+@app.callback(Output("floating-assistant-link", "style"), Input("nav-location", "pathname"))
+def exibir_atalho_assistente(caminho):
+    return {"display": "none"} if caminho == "/assistente" else {}
+
+
+@app.callback(
+    Output("sidebar-nav", "className"),
+    Output("mobile-nav-backdrop", "className"),
+    Output("mobile-nav-toggle", "aria-expanded"),
+    Output("mobile-nav-toggle", "aria-label"),
+    Input("mobile-nav-toggle", "n_clicks"),
+    Input("mobile-nav-backdrop", "n_clicks"),
+    Input("nav-location", "pathname"),
+    State("sidebar-nav", "className"),
+    prevent_initial_call=True,
+)
+def alternar_menu_mobile(_abrir, _fechar, _caminho, classe_atual):
+    aberto = "sidebar-open" in (classe_atual or "")
+    if ctx.triggered_id == "mobile-nav-toggle":
+        aberto = not aberto
+    else:
+        aberto = False
+    return (
+        "sidebar sidebar-open" if aberto else "sidebar",
+        "mobile-nav-backdrop mobile-nav-backdrop-open" if aberto else "mobile-nav-backdrop",
+        "true" if aberto else "false",
+        "Fechar menu de navegação" if aberto else "Abrir menu de navegação",
+    )
 
 
 def _normalizar(texto):
@@ -219,6 +295,7 @@ def buscar_pagina(termo):
     Output("login-password", "value"),
     Output("intro-transition-timeout", "disabled"),
     Input("intro-timeout", "n_intervals"),
+    Input("access-skip-intro", "n_clicks"),
     Input("intro-transition-timeout", "n_intervals"),
     Input("login-submit", "n_clicks"),
     Input("login-password", "n_submit"),
@@ -228,8 +305,10 @@ def buscar_pagina(termo):
     State("login-password", "value"),
     prevent_initial_call=True,
 )
-def controlar_acesso(_timer, _transicao, _entrar, _enter, _sair, stage, usuario, senha):
+def controlar_acesso(_timer, _pular_abertura, _transicao, _entrar, _enter, _sair, stage, usuario, senha):
     acionado = ctx.triggered_id
+    if acionado == "access-skip-intro" and stage == "intro":
+        return "login", "", "login-notice", no_update, no_update, True
     if acionado == "intro-timeout" and stage == "intro":
         return "transition", "", "login-notice", no_update, no_update, False
     if acionado == "intro-transition-timeout" and stage == "transition":
@@ -270,5 +349,26 @@ app.clientside_callback(
 )
 
 
+def _porta_local_disponivel(porta):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as servidor_teste:
+        try:
+            servidor_teste.bind(("127.0.0.1", porta))
+        except OSError:
+            return False
+    return True
+
+
 if __name__ == "__main__":
-    app.run(debug=True, use_reloader=False, port=8050)
+    porta = next(
+        (
+            candidata
+            for candidata in range(8050, 8150)
+            if _porta_local_disponivel(candidata)
+        ),
+        None,
+    )
+    if porta is None:
+        raise RuntimeError("Nenhuma porta local livre entre 8050 e 8149.")
+    if porta != 8050:
+        print(f"A porta 8050 está ocupada; FinPalmas será aberto em http://127.0.0.1:{porta}/")
+    app.run(debug=False, use_reloader=False, host="127.0.0.1", port=porta)

@@ -169,28 +169,32 @@ def _conteudo_diagnosticos(diagnosticos):
 def _figura_sensibilidade(dados, eixo):
     if eixo == "valor":
         x = dados["valores"]
-        titulo_eixo = "Valor hipotético da dívida (R$) · escala logarítmica"
+        titulo_eixo = "Valor hipotético da dívida (R$)"
     else:
         x = dados["idades"]
-        titulo_eixo = "Idade hipotética da inscrição (dias)"
+        titulo_eixo = "Idade hipotética da dívida (dias)"
     fig = go.Figure()
     modelos = {
-        "regressao_logistica": ("Regressão Logística", "#e1bd70"),
-        "arvore_decisao": ("Árvore de Decisão", "#8ca7b6"),
-        "random_forest": ("Random Forest", C["acento"]),
+        "regressao_logistica": ("Logística", "#e1bd70"),
+        "arvore_decisao": ("Árvore", "#8ca7b6"),
+        "random_forest": ("Floresta", C["acento"]),
     }
     for chave, (nome, cor) in modelos.items():
         if chave in dados["modelos"]:
-            fig.add_scatter(x=x, y=dados["modelos"][chave], name=f"Inadimplência · {nome}", mode="lines", line={"color": cor, "width": 2.5}, hovertemplate="%{x}<br>Score do rótulo 1: %{y:.1%}<extra></extra>")
-    for classe, cor in (("baixa", C["negativo"]), ("media", "#8ca7b6"), ("alta", C["positivo"])):
+            fig.add_scatter(x=x, y=dados["modelos"][chave], name=f"Inadimp. · {nome}", mode="lines", line={"color": cor, "width": 2.5}, hovertemplate="%{x}<br>Score do rótulo sintético 1: %{y:.1%}<extra></extra>")
+    for classe, rotulo, cor in (("baixa", "Baixa", C["negativo"]), ("media", "Média", "#8ca7b6"), ("alta", "Alta", C["positivo"])):
         if classe in dados["recuperabilidade"]:
-            fig.add_scatter(x=x, y=dados["recuperabilidade"][classe], name=f"Recuperabilidade · {classe.capitalize()}", mode="lines", line={"color": cor, "width": 1.8, "dash": "dash"}, hovertemplate="%{x}<br>Score da classe: %{y:.1%}<extra></extra>")
-    aplicar_layout(fig, altura=340)
-    fig.update_layout(yaxis={"title": "Saída do modelo", "range": [0, 1], "tickformat": ".0%"}, legend={"orientation": "h", "y": -0.27, "x": 0, "font": {"size": 10}})
+            fig.add_scatter(x=x, y=dados["recuperabilidade"][classe], name=f"Recup. · {rotulo}", mode="lines", line={"color": cor, "width": 1.8, "dash": "dash"}, hovertemplate="%{x}<br>Score da faixa sintética: %{y:.1%}<extra></extra>")
+    aplicar_layout(fig, altura=390)
+    fig.update_layout(
+        margin={"l": 58, "r": 15, "t": 22, "b": 106},
+        yaxis={"title": {"text": "Saída do modelo", "font": {"size": 10}}, "range": [0, 1], "tickformat": ".0%"},
+        legend={"orientation": "h", "x": 0, "y": -0.38, "xanchor": "left", "yanchor": "top", "entrywidth": 112, "entrywidthmode": "pixels", "font": {"size": 9}},
+    )
     if eixo == "valor":
-        fig.update_xaxes(type="log", title=titulo_eixo, tickprefix="R$ ", tickformat="~s")
+        fig.update_xaxes(type="log", title={"text": titulo_eixo, "standoff": 18, "font": {"size": 10}}, tickprefix="R$ ", tickformat="~s", automargin=True)
     else:
-        fig.update_xaxes(title=titulo_eixo)
+        fig.update_xaxes(title={"text": titulo_eixo, "standoff": 18, "font": {"size": 10}}, automargin=True)
     return fig
 
 

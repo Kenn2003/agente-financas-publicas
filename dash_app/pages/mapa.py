@@ -164,19 +164,8 @@ def _figura_setores(tema, codigo_selecionado=None):
         colorscale=escala,
         customdata=dados_custom,
         marker={"line": {"color": "rgba(30,38,33,.62)", "width": 0.35}},
-        colorbar={
-            "title": {"text": titulo_escala, "side": "right", "font": {"size": 10, "color": "#e5e9e3"}},
-            "tickmode": "array",
-            "tickvals": list(range(len(rotulos))),
-            "ticktext": rotulos,
-            "tickfont": {"size": 10, "color": "#e5e9e3"},
-            "thickness": 15,
-            "len": 0.88,
-            "outlinewidth": 0,
-            "bgcolor": "rgba(20,23,20,.88)",
-        },
         hovertemplate=hover,
-        showscale=True,
+        showscale=False,
     ))
     selecionado = _setor_por_codigo(features, codigo_selecionado)
     if selecionado:
@@ -221,7 +210,7 @@ def _figura_setores(tema, codigo_selecionado=None):
             "showframe": False,
             "bgcolor": "#141714",
         },
-        margin={"l": 0, "r": 125, "t": 4, "b": 0},
+        margin={"l": 0, "r": 0, "t": 4, "b": 0},
         height=650,
         clickmode="event",
         hovermode="closest",
@@ -229,6 +218,20 @@ def _figura_setores(tema, codigo_selecionado=None):
         dragmode="pan",
     )
     return fig
+
+
+def _legenda_tema(tema):
+    _, rotulos, cores, titulo, _, _ = _classificar_tema(_carregar_setores(), tema or "renda")
+    return html.Div([
+        html.Strong(titulo, className="map-theme-legend-title"),
+        html.Div([
+            html.Span([
+                html.Span(className="map-theme-swatch", style={"backgroundColor": cor}, **{"aria-hidden": "true"}),
+                html.Span(rotulo),
+            ], className="map-theme-legend-item", key=f"{tema}-{indice}")
+            for indice, (rotulo, cor) in enumerate(zip(rotulos, cores))
+        ], className="map-theme-legend-items"),
+    ], className="map-theme-legend-content")
 
 
 def _detalhe_setor(codigo, tema):
@@ -499,6 +502,12 @@ def layout():
                     html.H2("Dados cartográficos não preparados"),
                     html.P("Execute src/governance/preparar_mapa_setores_ibge.py para gerar a camada local a partir dos insumos oficiais em data/raw/ibge_2022/.")
                 ], className="map-empty-state", role="alert"),
+                html.Div(
+                    _legenda_tema("renda") if setores else [],
+                    id="map-theme-legend",
+                    className="map-theme-legend",
+                    style={} if setores else {"display": "none"},
+                ),
                 html.Div([
                     html.Span("FONTE", className="map-meta-label"),
                     html.A("IBGE · Malha de Setores Censitários 2022", href="https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/malha_com_atributos/setores/gpkg/UF/TO/TO_setores_CD2022.gpkg", target="_blank", rel="noopener noreferrer"),
@@ -516,8 +525,17 @@ def layout():
     ], className="exec-dashboard page-dashboard map-page")
 
 
-@dash.callback(Output("map-ibge-graph", "figure"), Input("map-theme", "value"), Input("map-ibge-graph", "clickData"))
+@dash.callback(
+    Output("map-ibge-graph", "figure"),
+    Input("map-theme", "value"),
+    dash.State("map-ibge-graph", "clickData"),
+)
 def atualizar_figura_setores(tema, click_data):
+    """Reconstrói o mapa só ao trocar o tema, nunca em resposta a um clique.
+
+    O clique continua atualizando o inspetor, mas não serializa novamente a
+    geometria inteira nem substitui a figura que contém o zoom/pan do usuário.
+    """
     codigo = None
     try:
         ponto = click_data["points"][0]
@@ -538,10 +556,15 @@ def atualizar_detalhe_setor(tema, click_data):
     return _detalhe_setor(codigo, tema or "renda")
 
 
-@dash.callback(Output("map-theme-description", "children"), Output("map-theme-method", "children"), Input("map-theme", "value"))
+@dash.callback(
+    Output("map-theme-description", "children"),
+    Output("map-theme-method", "children"),
+    Output("map-theme-legend", "children"),
+    Input("map-theme", "value"),
+)
 def atualizar_descricao_tema(tema):
     _, _, _, titulo_escala, descricao, _ = _classificar_tema(_carregar_setores(), tema or "renda")
     return html.P(descricao), html.Div([
         html.Strong(titulo_escala),
         html.P("Geometria IBGE em EPSG:4674; população e rendimento vinculados pelo código oficial CD_SETOR. Áreas calculadas após reprojeção para EPSG:31982. Valores ausentes são mostrados em cinza, nunca como zero."),
-    ])
+    ]), _legenda_tema(tema or "renda")

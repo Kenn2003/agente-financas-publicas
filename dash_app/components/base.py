@@ -18,10 +18,9 @@ def titulo_secao(titulo, descricao=""):
     )
 
 
-def cabecalho(titulo, subtitulo="", eyebrow="INTELIGÊNCIA FISCAL · PALMAS/TO"):
+def cabecalho(titulo, subtitulo=""):
     return html.Div(
         [
-            html.Div(eyebrow, className="exec-eyebrow"),
             html.H1(titulo, className="exec-title"),
             html.P(subtitulo, className="exec-subtitle"),
         ],
