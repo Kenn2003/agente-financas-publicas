@@ -543,3 +543,8 @@
   .assistant-feedback { max-width: 16ch; }
   .floating-assistant-link { right: 15px; bottom: 15px; width: 54px; height: 54px; }
 }
+/* Mantém o gráfico de execução com altura utilizável enquanto Plotly redimensiona. */
+.despesas-dashboard #des-grafico { min-height: 340px; height: 340px; width: 100%; }
+.despesas-dashboard #des-grafico .js-plotly-plot,
+.despesas-dashboard #des-grafico .plot-container,
+.despesas-dashboard #des-grafico .svg-container { min-height: 340px; height: 100% !important; width: 100% !important; }

@@ -39,7 +39,7 @@ def layout():
                 html.Div(id="des-kpi-pago", children=kpi("Pago · soma", "—")),
                 html.Div(id="des-kpi-negativos", children=kpi("Lançamentos negativos", "—", "Preservados na soma")),
             ], className="exec-kpi-grid exec-kpi-grid-4 despesas-kpi-grid"),
-            html.Div([dcc.Graph(id="des-grafico", figure=figura_vazia("Carregando série"), animate=True,
+            html.Div([dcc.Graph(id="des-grafico", figure=figura_vazia("Carregando série"), style={"height": "340px", "width": "100%"}, animate=True,
                 animation_options=ANIMATION_OPTIONS,
                 config={"displayModeBar": False, "responsive": True}), html.Div(id="des-aviso", className="exec-inline-note exec-inline-note-warning")], className="exec-chart-card"),
             nota("A série mostra somas diretas da base consolidada; valores negativos são preservados. Não há conciliação de estornos, cancelamentos ou restos a pagar. Não compare estas somas diretamente com receitas como se fossem saldo fiscal."),
