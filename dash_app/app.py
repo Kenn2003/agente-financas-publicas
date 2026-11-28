@@ -15,7 +15,6 @@ app = Dash(
     __name__,
     use_pages=True,
     external_stylesheets=[dbc.themes.BOOTSTRAP],
-    external_scripts=["https://vlibras.gov.br/app/vlibras-plugin.js"],
     suppress_callback_exceptions=True,
     title="FinPalmas · Inteligência Pública",
     update_title="FinPalmas · carregando",
@@ -73,7 +72,7 @@ def menu():
             itens.extend(links)
     itens.append(
         html.Button(
-            [html.Span("?", className="sidebar-guide-mark", **{"aria-hidden": "true"}), html.Span("Guia guiado")],
+            [html.Span("?", className="sidebar-guide-mark", **{"aria-hidden": "true"}), html.Span("Guia")],
             id="guide-all-button",
             n_clicks=0,
             type="button",
@@ -149,6 +148,15 @@ def layout():
             dcc.Interval(id="motion-preference-check", interval=250, max_intervals=1, n_intervals=0),
             dcc.Interval(id="intro-timeout", interval=5650, max_intervals=1, n_intervals=0),
             dcc.Interval(id="intro-transition-timeout", interval=750, max_intervals=1, n_intervals=0, disabled=True),
+            html.Button(
+                "VLibras",
+                id="vlibras-launcher",
+                n_clicks=0,
+                type="button",
+                className="vlibras-launcher",
+                title="Ativar tradução em Libras",
+                **{"aria-label": "Ativar tradução em Libras"},
+            ),
             html.Div(
                 [
                     html.Video(
