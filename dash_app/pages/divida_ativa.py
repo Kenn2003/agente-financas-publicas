@@ -5,7 +5,7 @@ import dash
 from dash import Input, Output, callback, ctx, dcc, html, no_update
 import plotly.graph_objects as go
 
-from dash_app.components.base import cabecalho, kpi, nota, painel, rodape, estado
+from dash_app.components.base import cabecalho, kpi, painel, estado
 from dash_app.components.graficos import ANIMATION_OPTIONS, CORES_GRAFICO as C, aplicar_layout, figura_vazia
 from dash_app.services.divida_ativa_ml import (
     curvas_sensibilidade,
@@ -229,21 +229,20 @@ def layout():
         )
         texto_metadados = "Não foi possível ler os metadados dos artefatos locais."
     return html.Div([
-        cabecalho("Dívida Ativa", "Estoque e perfil temporal em nível agregado, com salvaguardas visíveis."),
-        html.Div([html.Span("AGREGADO · BASE LOCAL", className="exec-badge"), html.Span("A unidade é registro de dívida; a base não permite contar contribuintes distintos." )], className="exec-status"),
-        painel("Retrato da base disponível", "Valores registrados, que podem diferir do saldo atualizado.", html.Div([
+        cabecalho("Dívida Ativa", "Explore os registros agregados, suas distribuições e uma demonstração hipotética dos modelos."),
+        painel("Retrato da base disponível", "Indicadores por registro de dívida; não representam pessoas distintas nem saldo atualizado.", html.Div([
             html.Div(id="div-kpis", className="exec-kpi-grid exec-kpi-grid-4"),
             html.Div([html.Label("Ano de inscrição", htmlFor="div-ano"), dcc.Dropdown(id="div-ano", options=opcoes, value=ano, clearable=False, placeholder="Sem base disponível")], className="exec-filter div-year-filter"),
-        ])),
+        ]), component_id="guide-divida-resumo"),
         html.Div([
             painel("Valor registrado por mês", "Soma dos registros por mês de inscrição no ano selecionado.", html.Div([
                 dcc.Graph(id="div-mensal", figure=figura_vazia("Base de dívida ativa indisponível"), animate=True, animation_options=ANIMATION_OPTIONS, config={"displayModeBar": False, "responsive": True}),
                 html.Div(id="div-aviso", className="exec-inline-note"),
-            ], className="exec-chart-card div-chart-card")),
+            ], className="exec-chart-card div-chart-card"), component_id="guide-divida-mensal"),
             painel("Faixas de valor registradas", "Distribuição por registro, sem identificação de pessoas.", html.Div([
                 dcc.Graph(id="div-faixas", figure=figura_vazia("Base de dívida ativa indisponível"), animate=True, animation_options=ANIMATION_OPTIONS, config={"displayModeBar": False, "responsive": True}),
                 html.Div(id="div-concentracao", className="exec-inline-note"),
-            ], className="exec-chart-card div-chart-card")),
+            ], className="exec-chart-card div-chart-card"), component_id="guide-divida-faixas"),
         ], className="page-two-col page-two-col-charts"),
         painel("Simulador de modelos demonstrativos", "Explore um cenário hipotético sem associá-lo a uma inscrição ou pessoa.", html.Div([
             html.Div([
@@ -271,32 +270,51 @@ def layout():
                 ], className="ml-field"),
                 html.Button("Executar demonstração", id="div-ml-executar", n_clicks=0, className="page-button"),
             ], className="ml-simulator-controls"),
-            html.Div(
-                "Informe valores hipotéticos e execute a demonstração. Nenhum registro da base é usado como entrada.",
-                id="div-ml-resultado",
-                className="ml-simulator-result",
-                role="status",
-                **{"aria-live": "polite"},
+            dcc.Loading(
+                html.Div(
+                    "Informe valores hipotéticos e execute a demonstração. Nenhum registro da base é usado como entrada.",
+                    id="div-ml-resultado",
+                    className="ml-simulator-result",
+                    role="status",
+                    **{"aria-live": "polite"},
+                ),
+                id="div-ml-loading",
+                type="circle",
+                color="#B8E90B",
+                delay_show=250,
+                overlay_style={"visibility": "visible", "backgroundColor": "rgba(11,12,11,.76)"},
+                custom_spinner=html.Div([
+                    html.Span(className="ml-loading-spinner", **{"aria-hidden": "true"}),
+                    html.Span("Calculando o cenário hipotético…"),
+                ], className="ml-loading-content", role="status", **{"aria-live": "polite"}),
             ),
+            html.Details([
+                html.Summary("Ver curvas de sensibilidade", className="method-note-summary"),
+                html.Div([
+                    html.Div([
+                        html.H3("Sensibilidade do cenário"),
+                        html.P("As curvas variam uma entrada por vez, mantendo a outra fixa. Linhas contínuas comparam classificadores; linhas tracejadas mostram faixas sintéticas de recuperabilidade."),
+                    ], className="ml-sensitivity-heading"),
+                    html.Div([
+                        dcc.Graph(id="div-ml-sensibilidade-valor", figure=figura_vazia("Execute a demonstração para gerar a curva por valor", altura=340), config={"displayModeBar": False, "responsive": True}),
+                        dcc.Graph(id="div-ml-sensibilidade-idade", figure=figura_vazia("Execute a demonstração para gerar a curva por idade", altura=340), config={"displayModeBar": False, "responsive": True}),
+                    ], className="ml-sensitivity-grid"),
+                ], className="ml-sensitivity"),
+            ], className="method-note-disclosure ml-sensitivity-disclosure", id="guide-divida-curvas"),
+        ], className="ml-simulator"), component_id="guide-divida-simulador"),
+        html.Details([
+            html.Summary("Diagnósticos técnicos dos modelos", className="method-note-summary"),
+            painel("Comparação experimental", "Métricas e matrizes referem-se aos rótulos sintéticos do experimento.", _conteudo_diagnosticos(diagnosticos)),
+        ], className="method-note-disclosure div-diagnostics-disclosure", id="div-diagnosticos"),
+        painel("Proteção ao IPTU Social", "A camada mantém revisão humana quando não existe verificação administrativa oficial.", html.Div(id="div-protecao", children=estado("Revisão humana", "A interface não autoriza cobrança individualizada." , "warning")), component_id="guide-divida-protecao"),
+        html.Details([
+            html.Summary("Limites de interpretação", className="method-note-summary"),
             html.Div([
-                html.Div([
-                    html.H3("Sensibilidade do cenário"),
-                    html.P("As curvas variam uma entrada por vez, mantendo a outra fixa. Linhas contínuas: comparação dos classificadores; tracejadas: faixas sintéticas do modelo de recuperabilidade."),
-                ], className="ml-sensitivity-heading"),
-                html.Div([
-                    dcc.Graph(id="div-ml-sensibilidade-valor", figure=figura_vazia("Execute a demonstração para gerar a curva por valor", altura=340), config={"displayModeBar": False, "responsive": True}),
-                    dcc.Graph(id="div-ml-sensibilidade-idade", figure=figura_vazia("Execute a demonstração para gerar a curva por idade", altura=340), config={"displayModeBar": False, "responsive": True}),
-                ], className="ml-sensitivity-grid"),
-            ], className="ml-sensitivity"),
-        ], className="ml-simulator")),
-        painel("Comparação e diagnóstico dos modelos", "Métricas e matrizes do experimento temporal, mantidas como demonstração de alvos sintéticos.", _conteudo_diagnosticos(diagnosticos)),
-        painel("Proteção ao IPTU Social", "O estado é conservador enquanto não houver verificação administrativa oficial.", html.Div(id="div-protecao", children=estado("Revisão humana", "A interface não autoriza cobrança individualizada." , "warning"))),
-        painel("Uso responsável", "Limites da base e dos modelos documentados no projeto.", html.Div([
-            html.Div([html.Strong("Não é saldo atualizado"), html.P("O resumo usa os valores registrados na base local e pode não refletir atualizações, parcelamentos ou baixas." )], className="page-explainer"),
-            html.Div([html.Strong("Sem previsão operacional"), html.P("Os modelos de inadimplência e recuperabilidade foram treinados com alvos sintéticos. Não medem resultados reais nem devem orientar cobrança." )], className="page-explainer"),
-        ], className="page-explainer-grid page-explainer-grid-2")),
-        nota("Concentração e faixas são por registro, não por contribuinte. Coincidência de valor e data não comprova duplicidade."),
-        rodape("A base original contém dados fiscais sensíveis. Esta página usa apenas ferramentas agregadoras e não apresenta registros individuais."),
+                html.P("O valor pode não refletir atualizações, parcelamentos ou baixas. Concentração, faixas e medianas referem-se a registros, não a contribuintes distintos."),
+                html.P("Coincidência de valor e data não comprova duplicidade. Os modelos usam alvos sintéticos e não medem inadimplência ou recuperação reais."),
+                html.P("A fonte original pode conter dados fiscais sensíveis; esta interface não apresenta registros individuais."),
+            ], className="exec-method-note"),
+        ], className="method-note-disclosure div-limits-disclosure"),
     ], className="exec-dashboard page-dashboard divida-dashboard")
 
 

@@ -34,13 +34,14 @@ def selo(tipo):
     return html.Span(rotulos[tipo], className=f"selo {tipo}")
 
 
-def painel(titulo, descricao, conteudo, class_name=""):
+def painel(titulo, descricao, conteudo, class_name="", component_id=None):
     return html.Section(
         [
             html.Div([titulo_secao(titulo, descricao)], className="exec-section-title"),
             conteudo,
         ],
         className=f"exec-panel page-panel {class_name}".strip(),
+        **({"id": component_id} if component_id is not None else {}),
     )
 
 

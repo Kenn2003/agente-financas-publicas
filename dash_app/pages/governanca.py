@@ -41,4 +41,4 @@ def layout():
         ], className="page-explainer-grid")),
         nota("Fontes mantidas: docs/protecao_iptu_social.md, docs/model_card.md, docs/ria_fairness.md e testes de governança. A interface resume essas limitações sem republicar métricas experimentais isoladas."),
         rodape("O orquestrador de IA não recebe atributos pessoais para determinar elegibilidade. A validação oficial e a revisão humana são responsabilidades externas ao protótipo."),
-    ], className="exec-dashboard page-dashboard")
+    ], className="exec-dashboard page-dashboard", id="guide-governanca")

@@ -50,7 +50,6 @@ def _brl(valor):
 def _anos_e_meses():
     opcoes_receita, ano_receita, opcoes_meses = [], None, []
     opcoes_despesa, ano_despesa = [], None
-    mensagens = []
 
     try:
         receitas = carregar_receitas()
@@ -66,8 +65,8 @@ def _anos_e_meses():
                 {"label": MESES[mes], "value": mes}
                 for mes in meses if mes in MESES
             ]
-    except Exception as erro:
-        mensagens.append(f"Receitas indisponíveis: {type(erro).__name__}.")
+    except Exception:
+        pass
 
     try:
         despesas = carregar_despesas()
@@ -75,10 +74,10 @@ def _anos_e_meses():
         opcoes_despesa = [{"label": str(ano), "value": ano} for ano in anos]
         if anos:
             ano_despesa = anos[-1]
-    except Exception as erro:
-        mensagens.append(f"Despesas indisponíveis: {type(erro).__name__}.")
+    except Exception:
+        pass
 
-    return opcoes_receita, ano_receita, opcoes_meses, opcoes_despesa, ano_despesa, mensagens
+    return opcoes_receita, ano_receita, opcoes_meses, opcoes_despesa, ano_despesa
 
 
 def _figura_vazia(mensagem):
@@ -134,14 +133,8 @@ def _kpi(rotulo, componente_id, detalhe=""):
 def layout():
     (
         opcoes_receita, ano_receita, opcoes_meses,
-        opcoes_despesa, ano_despesa, mensagens,
+        opcoes_despesa, ano_despesa,
     ) = _anos_e_meses()
-
-    estado = (
-        "Bases locais carregadas para leitura. Os totais são somas diretas e ainda exigem validação oficial."
-        if not mensagens else " ".join(mensagens)
-    )
-    estado_classe = "exec-status exec-status-warning" if mensagens else "exec-status"
 
     return html.Div(
         [
@@ -154,11 +147,6 @@ def layout():
                     ),
                 ],
                 className="exec-heading",
-            ),
-            html.Div(
-                [html.Span("BASE LOCAL", className="exec-badge"), html.Span(estado, id="exec-status-text")],
-                className=estado_classe,
-                id="exec-status",
             ),
             html.Section(
                 [
@@ -211,6 +199,7 @@ def layout():
                     )
                 ],
                 className="exec-section",
+                id="guide-visao-receita",
             ),
             html.Section(
                 [
@@ -260,6 +249,7 @@ def layout():
                     )
                 ],
                 className="exec-section",
+                id="guide-visao-despesas",
             ),
             html.Details(
                 [

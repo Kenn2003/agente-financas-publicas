@@ -3,7 +3,7 @@ import dash
 from dash import Input, Output, callback, dcc, html
 import plotly.graph_objects as go
 
-from dash_app.components.base import cabecalho, kpi, nota, painel, rodape, estado
+from dash_app.components.base import cabecalho, kpi, nota, painel, estado
 from dash_app.components.graficos import ANIMATION_OPTIONS, CORES_GRAFICO as C, aplicar_layout, figura_vazia
 from dash_app.services.dados import agregar_receitas, carregar_receitas
 
@@ -26,10 +26,6 @@ def layout():
     base = anos[-2] if len(anos) > 1 else ano
     return html.Div([
         cabecalho("Receitas", "Evolução mensal observada e comparação entre exercícios com cobertura comum."),
-        html.Div([
-            html.Span("BASE LOCAL", className="exec-badge"),
-            html.Span("Somente os códigos agregados já adotados na Visão Executiva; sem projeção."),
-        ], className="exec-status"),
         painel("Arrecadação registrada", "Soma nominal por mês para os exercícios selecionados.", html.Div([
             html.Div([
                 html.Div([html.Label("Exercício em foco", htmlFor="rec-ano"), dcc.Dropdown(id="rec-ano", options=opcoes, value=ano, clearable=False, placeholder="Base indisponível")], className="exec-filter"),
@@ -47,8 +43,7 @@ def layout():
                 html.Div(id="rec-aviso", className="exec-inline-note"),
             ], className="exec-chart-card"),
             nota("Critério: soma de valor_arrecado_mes dos códigos agregados configurados em dash_app/services/dados.py. Valores nominais; a comparação usa apenas os meses presentes em ambos os exercícios e não representa crescimento real."),
-        ])),
-        rodape("A base local pode estar parcial. A cobertura exibida descreve os registros disponíveis e não confirma completude ou conciliação com a fonte oficial."),
+        ]), component_id="guide-receitas"),
     ], className="exec-dashboard page-dashboard")
 
 

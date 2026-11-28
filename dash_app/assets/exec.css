@@ -256,6 +256,22 @@
 .map-pilot-state .map-status-chip { background: var(--surface); }
 @keyframes map-state-in { from { opacity: .78; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .map-empty-state, .map-inspector-content, .map-summary, .map-selected-feature { animation: none; } }
+
+/* Cards de despesas mantêm cada valor monetário em uma única linha. */
+.despesas-dashboard .despesas-kpi-grid .exec-kpi-value { font-size: clamp(.8rem, 1.15vw, 1.15rem); line-height: 1.2; white-space: nowrap; overflow-wrap: normal; letter-spacing: -.045em; }
+.despesas-dashboard .despesas-kpi-grid .exec-kpi-card { padding-inline: clamp(9px, 1vw, 15px); }
+.despesas-dashboard .despesas-kpi-grid .exec-kpi-label { min-height: 2.2em; line-height: 1.25; }
+.div-diagnostics-disclosure, .div-limits-disclosure { margin-top: 0; }
+.div-diagnostics-disclosure > summary, .div-limits-disclosure > summary, .ml-sensitivity-disclosure > summary { padding: 14px 16px; }
+.div-diagnostics-disclosure[open] > summary, .div-limits-disclosure[open] > summary, .ml-sensitivity-disclosure[open] > summary { border-bottom: 1px solid var(--borda-suave); }
+.div-diagnostics-disclosure > .exec-panel { border: 0; border-radius: 0 0 12px 12px; box-shadow: none; }
+.div-limits-disclosure .exec-method-note { margin: 0; padding: 14px 16px; }
+.div-limits-disclosure .exec-method-note p { margin: 0 0 8px; }
+.div-limits-disclosure .exec-method-note p:last-child { margin-bottom: 0; }
+.ml-loading-content { display: flex; min-height: 82px; align-items: center; justify-content: center; gap: 12px; padding: 14px; border: 1px solid var(--acento-borda); border-radius: 10px; color: #e5ebd9; background: #151912; font-size: .78rem; font-weight: 620; }
+.ml-loading-spinner { display: block; width: 20px; height: 20px; flex: none; border: 2px solid rgba(197,232,108,.22); border-top-color: var(--acento); border-radius: 50%; animation: ml-loading-rotate 700ms linear infinite; }
+@keyframes ml-loading-rotate { to { transform: rotate(360deg); } }
+@media (max-width: 950px) { .despesas-dashboard .despesas-kpi-grid .exec-kpi-value { font-size: clamp(.75rem, 1.35vw, 1.06rem); } }
 .page-audit-grid { display: grid; gap: 12px; }
 .page-audit-source { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
 .page-loading-slot, .chat-empty { min-height: 112px; display: grid; place-items: center; color: var(--texto-3); border: 1px dashed var(--borda); border-radius: 9px; padding: 20px; text-align: center; }

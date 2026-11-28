@@ -8,6 +8,8 @@ from dash import Dash, Input, Output, State, ctx, dcc, html, no_update
 import dash_bootstrap_components as dbc
 from flask import abort, send_from_directory
 
+from dash_app.components.guia import PASSOS_GUIA, estados_guia, indice_da_pagina, layout_guia
+
 
 app = Dash(
     __name__,
@@ -68,6 +70,16 @@ def menu():
         if links:
             itens.append(html.Div(grupo, className="nav-grupo-titulo"))
             itens.extend(links)
+    itens.append(
+        html.Button(
+            [html.Span("?", className="sidebar-guide-mark", **{"aria-hidden": "true"}), html.Span("Guia guiado")],
+            id="guide-all-button",
+            n_clicks=0,
+            type="button",
+            className="sidebar-guide-button",
+            title="Percorrer todas as áreas do FinPalmas",
+        )
+    )
     itens.append(
         html.Div(
             [html.Span(className="status-ponto"), html.Span("Sessão demonstrativa")],
@@ -131,6 +143,7 @@ def layout():
             dcc.Location(id="nav-location", refresh=False),
             dcc.Store(id="motion-preference", data=False),
             dcc.Store(id="access-stage", storage_type="session", data="intro"),
+            *estados_guia(),
             dcc.Interval(id="motion-preference-check", interval=250, max_intervals=1, n_intervals=0),
             dcc.Interval(id="intro-timeout", interval=5650, max_intervals=1, n_intervals=0),
             dcc.Interval(id="intro-transition-timeout", interval=750, max_intervals=1, n_intervals=0, disabled=True),
@@ -206,10 +219,20 @@ def layout():
                         className="floating-assistant-link",
                         title="Abrir assistente FinPalmas",
                     ),
+                    html.Button(
+                        "?",
+                        id="guide-page-button",
+                        n_clicks=0,
+                        type="button",
+                        className="guide-page-button",
+                        title="Ajuda desta página",
+                        **{"aria-label": "Abrir o passo a passo desta página"},
+                    ),
                 ],
                 id="app-shell",
                 className="app-shell",
             ),
+            layout_guia(),
         ],
         className="access-root",
     )
@@ -294,6 +317,7 @@ def buscar_pagina(termo):
     Output("login-user", "value"),
     Output("login-password", "value"),
     Output("intro-transition-timeout", "disabled"),
+    Output("guide-state", "data", allow_duplicate=True),
     Input("intro-timeout", "n_intervals"),
     Input("access-skip-intro", "n_clicks"),
     Input("intro-transition-timeout", "n_intervals"),
@@ -303,23 +327,25 @@ def buscar_pagina(termo):
     State("access-stage", "data"),
     State("login-user", "value"),
     State("login-password", "value"),
+    State("guide-completed", "data"),
     prevent_initial_call=True,
 )
-def controlar_acesso(_timer, _pular_abertura, _transicao, _entrar, _enter, _sair, stage, usuario, senha):
+def controlar_acesso(_timer, _pular_abertura, _transicao, _entrar, _enter, _sair, stage, usuario, senha, guia_concluido):
     acionado = ctx.triggered_id
     if acionado == "access-skip-intro" and stage == "intro":
-        return "login", "", "login-notice", no_update, no_update, True
+        return "login", "", "login-notice", no_update, no_update, True, no_update
     if acionado == "intro-timeout" and stage == "intro":
-        return "transition", "", "login-notice", no_update, no_update, False
+        return "transition", "", "login-notice", no_update, no_update, False, no_update
     if acionado == "intro-transition-timeout" and stage == "transition":
-        return "login", "", "login-notice", no_update, no_update, True
+        return "login", "", "login-notice", no_update, no_update, True, no_update
     if acionado == "access-logout":
-        return "login", "", "login-notice", "", "", True
+        return "login", "", "login-notice", "", "", True, {"active": False, "index": 0, "mode": "all"}
     if acionado in {"login-submit", "login-password"}:
         if usuario == "admin" and senha == "12345":
-            return "app", "", "login-notice", usuario, "", True
-        return "login", "Usuário ou senha incorretos.", "login-notice login-notice-error", no_update, "", True
-    return (no_update,) * 6
+            estado_guia = no_update if guia_concluido else {"active": True, "index": 0, "mode": "all"}
+            return "app", "", "login-notice", usuario, "", True, estado_guia
+        return "login", "Usuário ou senha incorretos.", "login-notice login-notice-error", no_update, "", True, no_update
+    return (no_update,) * 7
 
 
 @app.callback(
@@ -346,6 +372,240 @@ app.clientside_callback(
     }""",
     Output("motion-preference", "data"),
     Input("motion-preference-check", "n_intervals"),
+)
+
+
+@app.callback(
+    Output("guide-state", "data"),
+    Output("guide-completed", "data"),
+    Input("guide-all-button", "n_clicks"),
+    Input("guide-page-button", "n_clicks"),
+    # O botão do assistente só existe enquanto a página dinâmica /assistente está montada.
+    # Sem allow_optional, o Dash aborta também os cliques em Próximo/Fechar nas outras páginas.
+    Input("guide-page-button-assistant", "n_clicks", allow_optional=True),
+    Input("guide-prev", "n_clicks"),
+    Input("guide-next", "n_clicks"),
+    Input("guide-close", "n_clicks"),
+    State("guide-state", "data"),
+    State("guide-completed", "data"),
+    State("nav-location", "pathname"),
+)
+def controlar_guia(_guia_completo, _guia_pagina, _guia_assistente, _anterior, _proximo, _fechar, estado, concluido, caminho):
+    estado = dict(estado or {})
+    ativo = bool(estado.get("active"))
+    indice = max(0, min(int(estado.get("index", 0)), len(PASSOS_GUIA) - 1))
+    modo = estado.get("mode", "all")
+    acionado = ctx.triggered_id
+
+    if acionado == "guide-all-button":
+        return {"active": True, "index": 0, "mode": "all", "return_path": caminho or "/"}, no_update
+
+    if acionado in {"guide-page-button", "guide-page-button-assistant"}:
+        indice = indice_da_pagina(caminho or "/")
+        return {"active": True, "index": indice, "mode": "page"}, no_update
+
+    if acionado == "guide-close":
+        return {**estado, "active": False}, True
+
+    if not ativo or acionado not in {"guide-prev", "guide-next"}:
+        return no_update, no_update
+
+    indices_pagina = [i for i, passo in enumerate(PASSOS_GUIA) if passo["pagina"] == PASSOS_GUIA[indice]["pagina"]]
+    if modo == "page":
+        posicao = indices_pagina.index(indice)
+        if acionado == "guide-prev":
+            novo_indice = indices_pagina[max(0, posicao - 1)]
+            return {**estado, "index": novo_indice}, no_update
+        if posicao + 1 >= len(indices_pagina):
+            return {**estado, "active": False}, True
+        novo_indice = indices_pagina[posicao + 1]
+        return {**estado, "index": novo_indice}, no_update
+
+    if acionado == "guide-prev":
+        novo_indice = max(0, indice - 1)
+        return {**estado, "index": novo_indice}, no_update
+    if indice + 1 >= len(PASSOS_GUIA):
+        return {**estado, "active": False}, True
+    novo_indice = indice + 1
+    return {**estado, "index": novo_indice}, no_update
+
+
+@app.callback(
+    # O router multipágina do Dash escuta `_pages_location`. Atualizar apenas a
+    # localização auxiliar mudava a URL, mas mantinha o conteúdo da página anterior.
+    Output("_pages_location", "pathname"),
+    Input("guide-state", "data"),
+    State("_pages_location", "pathname"),
+)
+def navegar_pelo_guia(estado, caminho):
+    if not (estado or {}).get("active"):
+        retorno = (estado or {}).get("return_path")
+        return retorno if retorno and retorno != caminho else no_update
+    indice = max(0, min(int(estado.get("index", 0)), len(PASSOS_GUIA) - 1))
+    destino = PASSOS_GUIA[indice]["pagina"]
+    return destino if destino != caminho else no_update
+
+
+@app.callback(
+    Output("guide-overlay", "className"),
+    Output("guide-overlay", "style"),
+    Output("guide-overlay", "aria-hidden"),
+    Output("guide-focus-label", "children"),
+    Output("guide-progress-bar", "style"),
+    Output("guide-step-counter", "children"),
+    Output("guide-avatar", "src"),
+    Output("guide-avatar", "alt"),
+    Output("guide-speaker", "children"),
+    Output("guide-title", "children"),
+    Output("guide-text", "children"),
+    Output("guide-points", "children"),
+    Output("guide-prev", "disabled"),
+    Output("guide-next", "children"),
+    Output("guide-focus-target", "data"),
+    Input("guide-state", "data"),
+)
+def exibir_passo_guia(estado):
+    estado = estado or {}
+    if not estado.get("active"):
+        return "guide-overlay", {"display": "none"}, "true", "", {"width": "0%"}, "", "", "", "", "", "", [], True, "Próximo", ""
+
+    indice = max(0, min(int(estado.get("index", 0)), len(PASSOS_GUIA) - 1))
+    passo = PASSOS_GUIA[indice]
+    if estado.get("mode") == "page":
+        indices = [i for i, item in enumerate(PASSOS_GUIA) if item["pagina"] == passo["pagina"]]
+        posicao = indices.index(indice)
+        total, atual = len(indices), posicao + 1
+        anterior_desativado = posicao == 0
+        texto_proximo = "Concluir" if posicao + 1 == total else "Próximo"
+    else:
+        total, atual = len(PASSOS_GUIA), indice + 1
+        anterior_desativado = indice == 0
+        texto_proximo = "Concluir" if indice + 1 == len(PASSOS_GUIA) else "Próximo"
+
+    progresso = max(1, round(atual / total * 100))
+    return (
+        "guide-overlay guide-overlay-open",
+        {"display": "block"},
+        "true",
+        "Área destacada na tela" if passo["alvo"] else "Visão geral",
+        {"width": f"{progresso}%"},
+        f"PASSO {atual:02d} DE {total:02d}",
+        f"/assets/media/avatars/{passo['avatar']}",
+        f"Avatar de {passo['pessoa']}, especialista em {passo['area']}",
+        f"{passo['pessoa']} · {passo['area']}",
+        passo["titulo"],
+        passo["texto"],
+        [html.Li(ponto) for ponto in passo["pontos"]],
+        anterior_desativado,
+        texto_proximo,
+        passo["alvo"] or "",
+    )
+
+
+app.clientside_callback(
+    """function(alvo, estado) {
+        const aberto = !!(estado && estado.active);
+        const estavaAberto = window._finpalmasGuideWasOpen === true;
+        const card = document.getElementById('guide-card');
+        const titulo = document.getElementById('guide-title');
+        document.querySelectorAll('.guide-spotlight').forEach(
+            element => element.classList.remove('guide-spotlight')
+        );
+
+        if (aberto && !estavaAberto) {
+            window._finpalmasGuideReturnFocus = document.activeElement;
+            window.setTimeout(() => titulo && titulo.focus({preventScroll:true}), 80);
+        } else if (!aberto && estavaAberto) {
+            const trigger = window._finpalmasGuideReturnFocus;
+            if (trigger && trigger.isConnected && typeof trigger.focus === 'function') {
+                window.setTimeout(() => trigger.focus({preventScroll:true}), 80);
+            }
+        }
+        window._finpalmasGuideWasOpen = aberto;
+
+        if (window._finpalmasGuideEscape) {
+            document.removeEventListener('keydown', window._finpalmasGuideEscape);
+            window._finpalmasGuideEscape = null;
+        }
+        if (aberto) {
+            window._finpalmasGuideEscape = event => {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    const close = document.getElementById('guide-close');
+                    if (close) close.click();
+                }
+            };
+            document.addEventListener('keydown', window._finpalmasGuideEscape);
+        }
+        if (!aberto || !card) return '';
+
+        const placeCard = target => {
+            const margin = 16;
+            const gap = 18;
+            card.style.width = '';
+            let width = card.offsetWidth;
+            let height = card.offsetHeight;
+            const viewportWidth = document.documentElement.clientWidth;
+            const viewportHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+            let left = Math.max(margin, viewportWidth - width - margin);
+            let top = Math.max(margin, viewportHeight - height - margin);
+            if (!target) {
+                left = Math.max(margin, (viewportWidth - width) / 2);
+                top = Math.max(margin, (viewportHeight - height) / 2);
+            } else {
+                const box = target.getBoundingClientRect();
+                const leftRoom = box.left - gap - margin;
+                const rightRoom = viewportWidth - box.right - gap - margin;
+                const sideRoom = Math.max(leftRoom, rightRoom);
+                if (sideRoom < width && sideRoom >= 340) {
+                    card.style.width = sideRoom + 'px';
+                    width = card.offsetWidth;
+                    height = card.offsetHeight;
+                }
+                const options = [
+                    {left: box.right + gap, top: Math.min(Math.max(margin, box.top), viewportHeight - height - margin), fits: box.right + gap + width <= viewportWidth - margin, space: viewportWidth - box.right - gap},
+                    {left: box.left - width - gap, top: Math.min(Math.max(margin, box.top), viewportHeight - height - margin), fits: box.left - width - gap >= margin, space: box.left - gap},
+                    {left: Math.min(Math.max(margin, box.left), viewportWidth - width - margin), top: box.bottom + gap, fits: box.bottom + gap + height <= viewportHeight - margin, space: viewportHeight - box.bottom - gap},
+                    {left: Math.min(Math.max(margin, box.left), viewportWidth - width - margin), top: box.top - height - gap, fits: box.top - height - gap >= margin, space: box.top - gap}
+                ];
+                let choice = options.find(option => option.fits);
+                if (!choice) choice = options.sort((a,b) => b.space - a.space)[0];
+                left = choice.left;
+                top = choice.top;
+            }
+            card.style.left = Math.max(margin, Math.min(left, viewportWidth - width - margin)) + 'px';
+            card.style.top = Math.max(margin, Math.min(top, viewportHeight - height - margin)) + 'px';
+        };
+
+        card.style.visibility = 'hidden';
+        let tentativas = 0;
+        const destacar = () => {
+            const element = document.getElementById(alvo);
+            if (alvo && element) {
+                element.classList.add('guide-spotlight');
+                const semMovimento = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                element.scrollIntoView({behavior: semMovimento ? 'auto' : 'smooth', block: 'center', inline: 'nearest'});
+                window.setTimeout(() => {
+                    placeCard(element);
+                    card.style.visibility = 'visible';
+                }, semMovimento ? 0 : 180);
+            } else if (!alvo) {
+                placeCard(null);
+                card.style.visibility = 'visible';
+            // Aguarda a renderização da rota antes de desistir do destaque.
+            } else if (tentativas++ < 100) {
+                window.setTimeout(destacar, 100);
+            } else {
+                placeCard(null);
+                card.style.visibility = 'visible';
+            }
+        };
+        window.setTimeout(destacar, 60);
+        return alvo;
+    }""",
+    Output("guide-spotlight-state", "data"),
+    Input("guide-focus-target", "data"),
+    Input("guide-state", "data"),
 )
 
 

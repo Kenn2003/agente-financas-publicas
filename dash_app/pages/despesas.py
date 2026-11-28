@@ -3,7 +3,7 @@ import dash
 from dash import Input, Output, callback, dcc, html
 import plotly.graph_objects as go
 
-from dash_app.components.base import cabecalho, kpi, nota, painel, rodape
+from dash_app.components.base import cabecalho, kpi, nota, painel
 from dash_app.components.graficos import ANIMATION_OPTIONS, CORES_GRAFICO as C, aplicar_layout, figura_vazia
 from dash_app.services.dados import agregar_despesas_anuais, carregar_despesas
 
@@ -31,7 +31,6 @@ def layout():
     ano = anos[-1] if anos else None
     return html.Div([
         cabecalho("Despesas", "Leia empenho, liquidação e pagamento separadamente ao longo dos exercícios disponíveis."),
-        html.Div([html.Span("BASE AGREGADA", className="exec-badge"), html.Span("Série histórica local; as movimentações recentes dependem de outra fonte." )], className="exec-status"),
         painel("Execução registrada", "Somas por exercício de referência na base consolidada disponível.", html.Div([
             html.Div([html.Div([html.Label("Exercício em foco", htmlFor="des-ano"), dcc.Dropdown(id="des-ano", options=opcoes, value=ano, clearable=False, placeholder="Base indisponível")], className="exec-filter")], className="exec-filters"),
             html.Div([
@@ -39,19 +38,13 @@ def layout():
                 html.Div(id="des-kpi-liquidado", children=kpi("Liquidado · soma", "—")),
                 html.Div(id="des-kpi-pago", children=kpi("Pago · soma", "—")),
                 html.Div(id="des-kpi-negativos", children=kpi("Lançamentos negativos", "—", "Preservados na soma")),
-            ], className="exec-kpi-grid exec-kpi-grid-4"),
+            ], className="exec-kpi-grid exec-kpi-grid-4 despesas-kpi-grid"),
             html.Div([dcc.Graph(id="des-grafico", figure=figura_vazia("Carregando série"), animate=True,
                 animation_options=ANIMATION_OPTIONS,
                 config={"displayModeBar": False, "responsive": True}), html.Div(id="des-aviso", className="exec-inline-note exec-inline-note-warning")], className="exec-chart-card"),
             nota("A série mostra somas diretas da base consolidada; valores negativos são preservados. Não há conciliação de estornos, cancelamentos ou restos a pagar. Não compare estas somas diretamente com receitas como se fossem saldo fiscal."),
-        ])),
-        painel("Como interpretar", "Os três estágios representam movimentos distintos da execução orçamentária.", html.Div([
-            html.Div([html.Strong("Empenhado"), html.P("Compromisso registrado na base." )], className="page-explainer"),
-            html.Div([html.Strong("Liquidado"), html.P("Movimento de liquidação agregado, conforme o critério de origem." )], className="page-explainer"),
-            html.Div([html.Strong("Pago"), html.P("Movimento de pagamento agregado; não equivale a uma conciliação financeira." )], className="page-explainer"),
-        ], className="page-explainer-grid")),
-        rodape("A camada atual de despesas (2022–2026) exige arquivo CSV próprio e validação; esta tela não mistura bases com critérios diferentes."),
-    ], className="exec-dashboard page-dashboard")
+        ]), component_id="guide-despesas"),
+    ], className="exec-dashboard page-dashboard despesas-dashboard")
 
 
 def _figura(anual):

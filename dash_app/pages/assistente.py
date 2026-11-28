@@ -132,6 +132,15 @@ def layout():
                     html.P("Converse com agentes especializados em dados fiscais públicos."),
                 ], className="assistant-heading-copy"),
                 html.Div([html.Span(className="assistant-live-dot"), html.Span("Agentes sob demanda")], className="assistant-live-pill"),
+                html.Button(
+                    "?",
+                    id="guide-page-button-assistant",
+                    n_clicks=0,
+                    type="button",
+                    className="assistant-guide-button",
+                    title="Ajuda desta página",
+                    **{"aria-label": "Abrir o passo a passo do Assistente FinPalmas"},
+                ),
                 html.Div([
                     dcc.Link("← Painel", href="/", className="assistant-mobile-back"),
                     html.Button("Nova conversa", id="assist-limpar-mobile", n_clicks=0, type="button", className="assistant-mobile-clear"),

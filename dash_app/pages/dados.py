@@ -53,7 +53,7 @@ def layout():
             kpi("Disponíveis nesta cópia", f"{disponiveis}/{total}", "Verificação de existência do arquivo"),
             kpi("Atualização confirmada", "Não", "Nenhuma conexão de atualização automática"),
         ], className="exec-kpi-grid exec-kpi-grid-3"),
-        painel("Fontes monitoradas", "O inventário verifica somente caminhos locais e não lê amostras nem conteúdo de registros.", html.Div(tabela, className="page-table-wrap")),
+        painel("Fontes monitoradas", "O inventário verifica somente caminhos locais e não lê amostras nem conteúdo de registros.", html.Div(tabela, className="page-table-wrap"), component_id="guide-fontes-dados"),
         painel("Documentação de referência", "Estes documentos mantêm metodologia, limites e regras do projeto.", html.Div([
             html.Div([html.Strong("Metodologia territorial"), html.P("docs/metodologia_geoespacial.md · fontes, interpolação, cobertura e limitações dos mapas." )], className="page-explainer"),
             html.Div([html.Strong("Modelos e equidade"), html.P("docs/model_card.md e docs/ria_fairness.md · os rótulos do modelo são sintéticos." )], className="page-explainer"),
