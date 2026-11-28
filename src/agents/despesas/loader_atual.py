@@ -82,6 +82,31 @@ def carregar_despesas_atuais():
 
 
 def consultar_execucao_atual(ano: int) -> dict:
+    """
+   Consulta a execucao orcamentaria municipal na base atual.
+
+   Ferramenta principal para consultar os valores totais
+   empenhados, liquidados e pagos de Palmas nos exercicios
+   de 2022 a 2026.
+
+   Utiliza exclusivamente a base atual_despesas.csv.
+
+   Deve ser priorizada para consultas agregadas de
+   despesas referentes a exercicios recentes.
+
+   Args:
+       ano: Exercicio consultado, entre 2022 e 2026.
+
+   Returns:
+       Dicionario contendo status, exercicio, valores
+       empenhados, liquidados e pagos, quantidade de
+       registros, fonte e ressalvas metodologicas.
+
+   Notes:
+       Os totais sao preliminares e nao possuem
+       conciliacao oficial de estornos, cancelamentos
+       ou restos a pagar.
+   """
 
     df = carregar_despesas_atuais()
 

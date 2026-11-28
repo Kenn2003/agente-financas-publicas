@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from google.genai import errors
+from src.llm.exceptions import RespostaInvalida
 
 
 from src.agents.licitacoes.prompts import SYSTEM_PROMPT
@@ -26,6 +27,8 @@ RAIZ = Path(__file__).resolve().parents[3]
 load_dotenv(RAIZ / ".env")
 
 
+from .auditoria import auditar_licitacoes
+
 FERRAMENTAS = [
     consultar_licitacoes,
     resumir_licitacoes,
@@ -33,6 +36,7 @@ FERRAMENTAS = [
     consultar_licitacao_por_chave,
     auditar_valores_licitacoes,
     analisar_impacto_registro,
+    auditar_licitacoes,
 ]
 
 
@@ -72,8 +76,8 @@ class AgenteLicitacoes:
     def responder(self, pergunta: str) -> str:
     
         if not isinstance(pergunta, str):
-            raise ValueError(
-                "A pergunta precisa ser uma string."
+            raise TypeError(
+                "A pergunta deve ser uma string."
             )
     
         pergunta = pergunta.strip()
@@ -83,36 +87,15 @@ class AgenteLicitacoes:
                 "A pergunta não pode estar vazia."
             )
     
-        try:
-            resposta = self.chat.send_message(pergunta)
+        resposta = self.chat.send_message(pergunta)
     
-            if resposta.text:
-                return resposta.text
+        texto = resposta.text
     
-            return (
-                "O modelo não produziu uma resposta "
-                "textual para esta consulta."
+        if not isinstance(texto, str) or not texto.strip():
+            raise RespostaInvalida(
+                "O modelo não produziu resposta textual válida."
             )
     
-        except errors.ClientError as erro:
-    
-            if erro.code == 429:
-                return (
-                    "O limite temporário de requisições "
-                    "da API Gemini foi atingido. "
-                    "Aguarde o período indicado pela API "
-                    "antes de realizar outra consulta."
-                )
-    
-            return (
-                "Erro ao consultar a API Gemini. "
-                f"Código HTTP: {erro.code}"
-            )
-    
-        except Exception as erro:
-            return (
-                "Não foi possível processar a consulta. "
-                f"Detalhes técnicos: {erro}"
-            )
+        return texto
 
 

@@ -1,11 +1,10 @@
 import os
-import time
-import random
 from pathlib import Path
 
 from dotenv import load_dotenv
 from google import genai
-from google.genai import types, errors
+from google.genai import types
+
 
 from .prompts import SYSTEM_PROMPT
 
@@ -19,6 +18,8 @@ from .tools import (
     auditar_divida_ativa,
     verificar_protecao_iptu_social,
 )
+
+from src.llm.exceptions import RespostaInvalida
 
 
 RAIZ = Path(__file__).resolve().parents[3]
@@ -101,93 +102,25 @@ class AgenteDividaAtiva:
     def responder(self, pergunta: str) -> str:
     
         if not isinstance(pergunta, str):
-            raise ValueError("A pergunta deve ser uma string.")
+            raise TypeError(
+                "A pergunta deve ser uma string."
+            )
     
         pergunta = pergunta.strip()
     
         if not pergunta:
-            return "Informe uma pergunta válida."
+            raise ValueError(
+                "A pergunta não pode estar vazia."
+            )
     
-        max_tentativas = 3
+        resposta = self.chat.send_message(pergunta)
     
-        for tentativa in range(max_tentativas):
+        texto = resposta.text
     
-            try:
-                resposta = self.chat.send_message(pergunta)
+        if not isinstance(texto, str) or not texto.strip():
+            raise RespostaInvalida(
+                "O modelo não produziu resposta textual válida."
+            )
     
-                return (
-                    resposta.text
-                    or "O modelo não produziu uma resposta."
-                )
-    
-            except (errors.ClientError, errors.ServerError) as erro:
-    
-                codigo = getattr(erro, "code", None)
-    
-                if codigo in (429, 503):
-    
-                    if tentativa < max_tentativas - 1:
-                        espera = (2 ** (tentativa + 1)) + random.uniform(0, 1)
-    
-                        print(
-                            f"API Gemini indisponível ({codigo}). "
-                            f"Nova tentativa em {espera:.1f}s."
-                        )
-    
-                        time.sleep(espera)
-                        continue
-    
-                    return (
-                        f"Não foi possível concluir a consulta após "
-                        f"{max_tentativas} tentativas. "
-                        f"Erro da API Gemini: {codigo}."
-                    )
-    
-                return (
-                    "Não foi possível processar a consulta. "
-                    f"Erro da API Gemini: {codigo}."
-                )
-    
-            except Exception as erro:
-                return (
-                    "Não foi possível processar a consulta. "
-                    f"Detalhes técnicos: {erro}"
-                )
-# ```
+        return texto
 
-# Essa implementação realiza até três tentativas em erros 429 ou 503, com espera progressiva e pequena variação aleatória.
-
-# Uma ressalva: repetir `send_message` na mesma sessão pode não ser ideal se a requisição anterior tiver sido parcialmente processada. Para consultas estritamente somente de leitura, como as deste agente, o risco é menor; posteriormente podemos implementar uma estratégia de repetição com controle explícito do histórico.
-
-# ## 2. Testar novamente
-
-# Mantenha temporariamente apenas:
-
-# ```python
-# FERRAMENTAS = [
-#     resumo_divida_ativa,
-# ]
-# ```
-
-# Reinicie o kernel do Spyder e execute:
-
-# ```python
-# %cd C:/Users/kennk/agente-financas-publicas
-
-# from src.agents.divida_ativa.agent import AgenteDividaAtiva
-
-# agente = AgenteDividaAtiva()
-
-# print(
-#     agente.responder(
-#         "Qual é o valor total da dívida ativa "
-#         "e quantos registros existem na base?"
-#     )
-# )
-# ```
-
-# Se o modelo responder corretamente, voltaremos a habilitar as outras ferramentas, uma de cada vez, para identificar quais assinaturas o SDK aceita.
-
-# **Não recomendo modificar novamente `tools.py` por causa do erro 503.** Esse problema é de disponibilidade do serviço, não da implementação das consultas.
-
-# Se o 503 persistir mesmo após as tentativas, o próximo diagnóstico será verificar o modelo configurado em `GEMINI_MODEL` e testar outro modelo disponível para sua chave.

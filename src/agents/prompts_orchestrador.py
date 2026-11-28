@@ -131,6 +131,38 @@ Não invente informações ao reformular.
 Preserve períodos, filtros e unidades solicitados.
 
 Retorne exclusivamente o JSON solicitado.
+
+REGRAS OBRIGATORIAS DE DECOMPOSICAO:
+
+1. Preserve integralmente a intencao da pergunta original.
+
+2. Nao transforme consultas comparativas em simples
+   consultas de valores absolutos.
+
+3. Preserve todos os requisitos explicitos, incluindo:
+   - Periodos e exercicios;
+   - Filtros;
+   - Variacoes percentuais;
+   - Comparacoes temporais;
+   - Indicadores solicitados;
+   - Auditorias;
+   - Evidencias;
+   - Restricoes metodologicas.
+
+4. Quando apenas um agente for necessario, preserve
+   a pergunta original sem reformulacoes desnecessarias.
+
+5. Quando multiplos agentes forem necessarios,
+   decomponha a consulta sem eliminar requisitos
+   pertinentes a cada dominio.
+
+6. Nao responda diretamente a pergunta do usuario.
+
+7. Nao invente valores, filtros ou parametros
+   que nao estejam presentes na solicitacao.
+
+8. Preserve o formato de resposta estruturada
+   definido nas instrucoes anteriores.
 """
 
 PROMPT_SINTESE = """

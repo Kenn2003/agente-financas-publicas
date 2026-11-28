@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+from src.llm.exceptions import RespostaInvalida
 from src.agents.receitas.prompts import SYSTEM_PROMPT
 from src.agents.receitas import tools as receitas_tools
 
@@ -191,12 +192,17 @@ def extrair_resposta_textual(resposta):
     )
 
 
+from .auditoria import consultar_auditoria_receitas
+from .agregacao import consultar_composicao_receitas
+
 FERRAMENTAS = [
     consultar_receitas,
     evolucao_arrecadacao,
     comparar_periodos,
     buscar_orgaos,
-    agrupar_receitas
+    agrupar_receitas,
+    consultar_auditoria_receitas,
+    consultar_composicao_receitas,
 ]
 
 
@@ -206,7 +212,7 @@ class AgenteReceitas:
 
     def __init__(
         self,
-        modelo: str = MODELO,
+        modelo: str | None = None,
         client=None
     ):
         if client is None:
@@ -221,39 +227,61 @@ class AgenteReceitas:
             client = genai.Client(api_key=chave)
 
         self.client = client
-        self.modelo = modelo
+        self.modelo = modelo or os.getenv(
+            "GEMINI_MODEL",
+            "gemini-3.6-flash"
+        )
+
+        self.config = types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            temperature=0,
+            tools=FERRAMENTAS,
+            automatic_function_calling=(
+                types.AutomaticFunctionCallingConfig(
+                    maximum_remote_calls=4
+                )
+            )
+        )
 
         self.chat = self.client.chats.create(
             model=self.modelo,
-            config=types.GenerateContentConfig(
-                system_instruction=SYSTEM_PROMPT,
-                temperature=0,
-                tools=FERRAMENTAS,
-                automatic_function_calling=(
-                    types.AutomaticFunctionCallingConfig(
-                        maximum_remote_calls=4
-                    )
-                )
-            )
+            config=self.config
         )
 
     def responder(self, pergunta: str) -> str:
     
         if not isinstance(pergunta, str):
-            raise TypeError("A pergunta deve ser uma string.")
+            raise TypeError(
+                "A pergunta deve ser uma string."
+            )
     
         pergunta = pergunta.strip()
     
         if not pergunta:
-            raise ValueError("A pergunta não pode estar vazia.")
+            raise ValueError(
+                "A pergunta não pode estar vazia."
+            )
     
-        try:
-            resposta = self.chat.send_message(pergunta)
-            return extrair_resposta_textual(resposta)
+        resposta = self.chat.send_message(pergunta)
     
-        except Exception as erro:
-            print(f"[ERRO] {type(erro).__name__}: {erro}")
-            return mensagem_erro_agente(erro)
+        if not isinstance(resposta.text, str):
+            raise RespostaInvalida(
+                "O modelo não produziu resposta textual."
+            )
+    
+        if not resposta.text.strip():
+            raise RespostaInvalida(
+                "O modelo produziu uma resposta vazia."
+            )
+    
+        texto = extrair_resposta_textual(resposta)
+    
+        if not isinstance(texto, str) or not texto.strip():
+            raise RespostaInvalida(
+                "Resposta textual inválida."
+            )
+    
+        return texto
 
     
     

@@ -15,6 +15,7 @@ from src.agents.despesas.loader_atual import (
     consultar_execucao_atual,
     rastrear_empenho_atual
     )
+from src.llm.exceptions import RespostaInvalida
 
 
 RAIZ = Path(__file__).resolve().parents[3]
@@ -64,12 +65,17 @@ def consultar_empenho_atual(
         empenho=empenho
     )
 
+from .auditoria import auditar_empenhos
+from .auditoria import auditar_empenhos_historicos
+
 FERRAMENTAS = [
     consultar_execucao_atual,
     consultar_empenho_atual,
     consultar_execucao,
     consultar_execucao_empenho,
     rastrear_empenho,
+    auditar_empenhos,
+    auditar_empenhos_historicos,
 ]
 
 class AgenteDespesas:
@@ -106,31 +112,26 @@ class AgenteDespesas:
         )
 
     def responder(self, pergunta: str) -> str:
+    
         if not isinstance(pergunta, str):
-            raise ValueError(
-                "A pergunta precisa ser uma string."
+            raise TypeError(
+                "A pergunta deve ser uma string."
             )
-
+    
         pergunta = pergunta.strip()
-
+    
         if not pergunta:
             raise ValueError(
                 "A pergunta não pode estar vazia."
             )
-
-        try:
-            resposta = self.chat.send_message(pergunta)
-
-            if resposta.text:
-                return resposta.text
-
-            return (
-                "O modelo não produziu uma resposta "
-                "textual para esta consulta."
+    
+        resposta = self.chat.send_message(pergunta)
+    
+        texto = resposta.text
+    
+        if not isinstance(texto, str) or not texto.strip():
+            raise RespostaInvalida(
+                "O modelo não produziu resposta textual válida."
             )
-
-        except Exception as erro:
-            return (
-                "Não foi possível processar a consulta. "
-                f"Detalhes técnicos: {erro}"
-            )
+    
+        return texto

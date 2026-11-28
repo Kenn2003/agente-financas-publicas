@@ -40,20 +40,28 @@ def _numero(valor):
         return None
     return round(float(valor), 2)
 
+def _inteiro(valor):
+    if pd.isna(valor):
+        return None
+
+    return int(valor)
 
 def _registro(linha):
     return {
-        "chave": int(linha["chave"]),
-        "numero": int(linha["numero"]),
-        "ano": int(linha["ano"]),
+        "chave": _inteiro(linha["chave"]),
+        "numero": _inteiro(linha["numero"]),
+        "ano": _inteiro(linha["ano"]),
         "modalidade": linha["modalidade"],
         "situacao": linha["situacao"],
         "orgao": linha["orgao"],
-        "valor_estimado": _numero(linha["valor_estimado"]),
-        "valor_homologado": _numero(linha["valor_homologado"]),
+        "valor_estimado": _numero(
+            linha["valor_estimado"]
+        ),
+        "valor_homologado": _numero(
+            linha["valor_homologado"]
+        ),
         "descricao": linha["descricao"],
     }
-
 
 def consultar_licitacoes(
     ano: int | None = None,

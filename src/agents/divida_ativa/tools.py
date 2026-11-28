@@ -2,8 +2,9 @@ import pandas as pd
 
 from .loader import carregar_divida_ativa
 from src.governance.controle_cobranca import (
-    verificar_protecao_iptu_social
+    verificar_protecao_iptu_social as verificar_protecao_iptu_social
 )
+from .auditoria import executar_auditoria_divida_ativa
 
 
 def _dados():
@@ -60,9 +61,12 @@ def divida_por_mes(ano: int) -> dict:
 
 
 def distribuicao_faixas() -> list[dict]:
-    df = _dados()
+    df = _dados().copy()
 
-    limites = [0, 100, 500, 1000, 5000, 10000, 100000, float("inf")]
+    limites = [
+        0, 100, 500, 1000,
+        5000, 10000, 100000, float("inf")
+    ]
 
     rotulos = [
         "Até R$ 100",
@@ -94,7 +98,9 @@ def distribuicao_faixas() -> list[dict]:
         {
             "faixa": str(faixa),
             "registros": int(linha.registros),
-            "valor_total": round(float(linha.valor_total), 2),
+            "valor_total": round(
+                float(linha.valor_total), 2
+            ),
         }
         for faixa, linha in resumo.iterrows()
     ]
@@ -163,23 +169,25 @@ def consultar_inscricoes(
 
 
 def auditar_divida_ativa() -> dict:
-    df = _dados()
+    """
+    Audita a qualidade dos registros de divida ativa.
+    Nao identifica contribuintes nem autoriza cobrancas.
+    """
 
-    duplicatas = int(
-        df.duplicated(
-            subset=["valor_divida", "data_inscricao"]
-        ).sum()
-    )
+    resultado = executar_auditoria_divida_ativa()
 
-    return {
-        "registros": int(len(df)),
-        "valores_ausentes": int(df["valor_divida"].isna().sum()),
-        "datas_ausentes": int(df["data_inscricao"].isna().sum()),
-        "valores_negativos": int((df["valor_divida"] < 0).sum()),
-        "valores_zerados": int((df["valor_divida"] == 0).sum()),
-        "coincidencias_valor_data": duplicatas,
-        "observacao": (
-            "Coincidências de valor e data não comprovam duplicidade. "
-            "A base original não possui identificador único de inscrição."
-        ),
-    }
+    i = resultado["indicadores"]
+
+    # Compatibilidade com o retorno anterior.
+    resultado.update({
+        "registros": resultado["registros_analisados"],
+        "valores_ausentes": i["DIV-I01"]["valores_ausentes"],
+        "datas_ausentes": i["DIV-I03"]["datas_ausentes"],
+        "valores_negativos": i["DIV-I01"]["valores_negativos"],
+        "valores_zerados": i["DIV-I01"]["valores_zerados"],
+        "coincidencias_valor_data": i["DIV-I02"][
+            "repeticoes_alem_primeiro_registro"
+        ]
+    })
+
+    return resultado

@@ -1,27 +1,68 @@
 from unittest.mock import Mock
+import unicodedata
 
 import pytest
 
 from src.agents.orchestrador import Orquestrador
+from src.agents.contexto import ContextoOrquestrador
+
+
+def normalizar(texto):
+    return (
+        unicodedata.normalize("NFKD", texto)
+        .encode("ascii", "ignore")
+        .decode("ascii")
+        .lower()
+    )
 
 
 @pytest.fixture
 def orquestrador():
 
-    # Evita inicializar o cliente Gemini.
-    instancia = Orquestrador.__new__(Orquestrador)
-
-    instancia.agentes = {}
-
-    return instancia
-
-
-def test_divida_ativa_habilitada():
-
-    assert (
-        "divida_ativa"
-        in Orquestrador.AGENTES_DISPONIVEIS
+    return Orquestrador(
+        fallback=Mock(),
+        contexto=ContextoOrquestrador()
     )
+
+
+def simular_consulta(orquestrador, tarefas, respostas):
+
+    orquestrador.identificar_agentes = Mock(
+        return_value=tarefas
+    )
+
+    agentes = {}
+
+    for dominio, resposta in respostas.items():
+
+        agente = Mock()
+        agente.responder.return_value = resposta
+        agentes[dominio] = agente
+
+    orquestrador.obter_agente = Mock(
+        side_effect=lambda nome: agentes[nome]
+    )
+
+
+def verificar_governanca(resultado):
+
+    governanca = resultado["governanca"]
+
+    assert isinstance(governanca, dict)
+    assert governanca["cobranca_autorizada"] is False
+    assert governanca["dados_oficiais_verificados"] is False
+    assert governanca["revisao_humana_necessaria"] is True
+
+
+def test_dominios_disponiveis():
+
+    assert set(Orquestrador.AGENTES_DISPONIVEIS) == {
+        "receitas",
+        "despesas",
+        "contratos",
+        "licitacoes",
+        "divida_ativa"
+    }
 
 
 @pytest.mark.parametrize(
@@ -39,88 +80,77 @@ def test_governanca_independente_llm(
     pergunta
 ):
 
-    orquestrador.identificar_agentes = Mock(
-        return_value=[
+    simular_consulta(
+        orquestrador,
+        tarefas=[
             {
                 "agente": "divida_ativa",
                 "pergunta": pergunta
             }
-        ]
-    )
-
-    agente = Mock()
-
-    agente.responder.return_value = (
-        "Resposta simulada do modelo."
-    )
-
-    orquestrador.obter_agente = Mock(
-        return_value=agente
+        ],
+        respostas={
+            "divida_ativa": "Resposta simulada do modelo."
+        }
     )
 
     resultado = orquestrador.executar(pergunta)
 
     assert resultado["status"] == "ok"
 
-    assert resultado["governanca"][
-        "decisao"
-    ] == "revisao_humana"
+    verificar_governanca(resultado)
 
-    assert resultado["governanca"][
-        "cobranca_autorizada"
-    ] is False
-
-    assert resultado["governanca"][
-        "dados_oficiais_verificados"
-    ] is False
-
-    assert (
-        "Governança — IPTU Social"
-        in resultado["resposta"]
+    assert resultado["governanca"]["decisao"] == (
+        "revisao_humana"
     )
 
+    texto = normalizar(resultado["resposta"])
 
-def test_preservacao_consulta_receitas(
-    orquestrador
-):
+    assert "governanca" in texto
+    assert "iptu social" in texto
+    assert "cobranca individualizada nao autorizada" in texto
 
-    orquestrador.identificar_agentes = Mock(
-        return_value=[
+    orquestrador.fallback.gerar.assert_not_called()
+
+
+def test_preservacao_consulta_receitas(orquestrador):
+
+    pergunta = "Qual a arrecadação?"
+
+    simular_consulta(
+        orquestrador,
+        tarefas=[
             {
                 "agente": "receitas",
-                "pergunta": "Qual a arrecadação?"
+                "pergunta": pergunta
             }
-        ]
+        ],
+        respostas={
+            "receitas": "Resultado agregado de receitas."
+        }
     )
 
-    agente = Mock()
-
-    agente.responder.return_value = (
-        "Resultado agregado de receitas."
-    )
-
-    orquestrador.obter_agente = Mock(
-        return_value=agente
-    )
-
-    resultado = orquestrador.executar(
-        "Qual a arrecadação?"
-    )
+    resultado = orquestrador.executar(pergunta)
 
     assert resultado["status"] == "ok"
-    assert resultado["governanca"] is None
+
+    assert resultado["agentes_acionados"] == [
+        "receitas"
+    ]
 
     assert resultado["resposta"] == (
         "Resultado agregado de receitas."
     )
 
+    verificar_governanca(resultado)
 
-def test_consulta_multiagente(
-    orquestrador
-):
+    orquestrador.fallback.gerar.assert_not_called()
 
-    orquestrador.identificar_agentes = Mock(
-        return_value=[
+
+def test_consulta_multiagente(orquestrador):
+
+    simular_consulta(
+        orquestrador,
+        tarefas=[
             {
                 "agente": "receitas",
                 "pergunta": "Qual a arrecadação?"
@@ -129,27 +159,11 @@ def test_consulta_multiagente(
                 "agente": "divida_ativa",
                 "pergunta": "Qual a dívida ativa?"
             }
-        ]
-    )
-
-    agente_receitas = Mock()
-    agente_divida = Mock()
-
-    agente_receitas.responder.return_value = (
-        "Resultado de receitas."
-    )
-
-    agente_divida.responder.return_value = (
-        "Resultado de dívida ativa."
-    )
-
-    agentes = {
-        "receitas": agente_receitas,
-        "divida_ativa": agente_divida
-    }
-
-    orquestrador.obter_agente = Mock(
-        side_effect=lambda nome: agentes[nome]
+        ],
+        respostas={
+            "receitas": "Resultado de receitas.",
+            "divida_ativa": "Resultado de dívida ativa."
+        }
     )
 
     resultado = orquestrador.executar(
@@ -158,14 +172,15 @@ def test_consulta_multiagente(
 
     assert resultado["status"] == "ok"
 
-    assert resultado["governanca"][
-        "cobranca_autorizada"
-    ] is False
+    assert set(resultado["agentes_acionados"]) == {
+        "receitas",
+        "divida_ativa"
+    }
 
-    assert "Resultado de receitas." in resultado[
-        "resposta"
-    ]
+    assert "Resultado de receitas." in resultado["resposta"]
 
-    assert "Resultado de dívida ativa." in resultado[
-        "resposta"
-    ]
+    assert "Resultado de dívida ativa." in resultado["resposta"]
+
+    verificar_governanca(resultado)
+
+    orquestrador.fallback.gerar.assert_not_called()

@@ -3,7 +3,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from google import genai
-from google.genai import types, errors
+from google.genai import types
 
 from .prompts import SYSTEM_PROMPT
 
@@ -18,6 +18,8 @@ from .auditoria import (
     analisar_vigencias,
     auditar_contratos,
 )
+
+from src.llm.exceptions import RespostaInvalida
 
 
 RAIZ = Path(__file__).resolve().parents[3]
@@ -71,42 +73,26 @@ class AgenteContratos:
         )
 
     def responder(self, pergunta: str) -> str:
-
+    
         if not isinstance(pergunta, str):
-            raise ValueError(
+            raise TypeError(
                 "A pergunta deve ser uma string."
             )
-
+    
         pergunta = pergunta.strip()
-
+    
         if not pergunta:
-            return "Informe uma pergunta válida."
-
-        try:
-            resposta = self.chat.send_message(
-                pergunta
+            raise ValueError(
+                "A pergunta não pode estar vazia."
             )
-
-            return (
-                resposta.text
-                or "O modelo não produziu uma resposta."
+    
+        resposta = self.chat.send_message(pergunta)
+    
+        texto = resposta.text
+    
+        if not isinstance(texto, str) or not texto.strip():
+            raise RespostaInvalida(
+                "O modelo não produziu resposta textual válida."
             )
-
-        except errors.ClientError as erro:
-            if erro.code == 429:
-                return (
-                    "O limite temporário de requisições "
-                    "da API Gemini foi atingido. "
-                    "Aguarde a liberação da cota."
-                )
-
-            return (
-                "Não foi possível processar a consulta. "
-                f"Erro da API: {erro.code}"
-            )
-
-        except Exception as erro:
-            return (
-                "Não foi possível processar a consulta. "
-                f"Detalhes técnicos: {erro}"
-            )
+    
+        return texto

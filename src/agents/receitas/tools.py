@@ -144,23 +144,98 @@ def evolucao_arrecadacao(ano, orgao=None):
 
 
 def comparar_periodos(ano_inicial, ano_final, orgao=None):
-    """Compara anos usando somente meses comuns."""
+    """
+    Compara todos os exercícios de um intervalo,
+    utilizando somente os meses comuns entre eles.
+
+    Retorna os totais por exercício, as variações
+    anuais e a variação acumulada do período.
+    """
+
+    ano_inicial = int(ano_inicial)
+    ano_final = int(ano_final)
+
+    if ano_inicial > ano_final:
+        return {
+            "status": "intervalo_invalido",
+            "mensagem": "O ano inicial deve ser menor ou igual ao final."
+        }
+
     df = carregar_receitas()
 
-    a = filtrar_receitas(df, ano_inicial, orgao=orgao)
-    b = filtrar_receitas(df, ano_final, orgao=orgao)
+    anos = list(range(ano_inicial, ano_final + 1))
 
-    meses = sorted(set(a["mes"]) & set(b["mes"]))
+    dados = {
+        ano: filtrar_receitas(df, ano, orgao=orgao)
+        for ano in anos
+    }
+
+    # Identificar exercícios sem dados
+    anos_sem_dados = [
+        ano for ano, base in dados.items()
+        if base.empty
+    ]
+
+    if anos_sem_dados:
+        return {
+            "status": "sem_periodos_comparaveis",
+            "anos_sem_dados": anos_sem_dados
+        }
+
+    # Identificar meses comuns a todos os exercícios
+    meses = sorted(
+        set.intersection(
+            *(set(base["mes"]) for base in dados.values())
+        )
+    )
+
+    meses = [int(mes) for mes in meses]
 
     if not meses:
         return {"status": "sem_periodos_comparaveis"}
 
-    valor_a = float(
-        a.loc[a["mes"].isin(meses), "valor_arrecado_mes"].sum()
-    )
-    valor_b = float(
-        b.loc[b["mes"].isin(meses), "valor_arrecado_mes"].sum()
-    )
+    # Calcular os valores de todos os exercícios
+    valores = {}
+
+    for ano, base in dados.items():
+
+        valores[ano] = float(
+            base.loc[
+                base["mes"].isin(meses),
+                "valor_arrecado_mes"
+            ].sum()
+        )
+
+    # Construir a evolução anual
+    evolucao = []
+    valor_anterior = None
+
+    for ano in anos:
+
+        valor_atual = valores[ano]
+
+        variacao_anual = (
+            ((valor_atual / valor_anterior) - 1) * 100
+            if valor_anterior is not None
+            and valor_anterior != 0
+            else None
+        )
+
+        evolucao.append({
+            "ano": ano,
+            "valor": round(valor_atual, 2),
+            "variacao_percentual": (
+                round(variacao_anual, 2)
+                if variacao_anual is not None
+                else None
+            )
+        })
+
+        valor_anterior = valor_atual
+
+    # Preservar a comparação original entre os extremos
+    valor_a = valores[ano_inicial]
+    valor_b = valores[ano_final]
 
     variacao = (
         ((valor_b / valor_a) - 1) * 100
@@ -169,8 +244,8 @@ def comparar_periodos(ano_inicial, ano_final, orgao=None):
 
     return {
         "status": "ok",
-        "ano_inicial": int(ano_inicial),
-        "ano_final": int(ano_final),
+        "ano_inicial": ano_inicial,
+        "ano_final": ano_final,
         "meses_comparados": meses,
         "valor_inicial": round(valor_a, 2),
         "valor_final": round(valor_b, 2),
@@ -178,9 +253,9 @@ def comparar_periodos(ano_inicial, ano_final, orgao=None):
             round(variacao, 2)
             if variacao is not None else None
         ),
+        "evolucao_anual": evolucao,
         "validacao_oficial": "pendente"
     }
-
 
 def normalizar_texto(texto):
     texto = str(texto).casefold().strip()

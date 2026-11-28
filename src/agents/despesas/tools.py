@@ -28,10 +28,25 @@ def rastrear_empenho(
     numero_empenho: int
 ) -> dict:
     """
-    Recupera os registros vinculados a um empenho.
+    Recupera os registros vinculados a um empenho historico.
 
-    Não presume que valores repetidos representam
-    novas movimentações contábeis.
+    Utiliza a base historica gastos_diretos.csv para
+    rastrear os registros associados ao empenho.
+
+    Para empenhos da base atual, priorize
+    consultar_empenho_atual.
+
+    Args:
+        ano: Exercicio de referencia do empenho.
+        codigo_unidade: Codigo da unidade orcamentaria.
+        numero_empenho: Numero identificador do empenho.
+
+    Returns:
+        Registros vinculados ao empenho consultado.
+
+    Notes:
+        Nao presume que valores repetidos representam
+        novas movimentacoes contabeis.
     """
 
     df = carregar_despesas()
@@ -107,6 +122,27 @@ def consultar_execucao_empenho(
     codigo_unidade: int,
     numero_empenho: int
 ) -> dict:
+    """
+Consulta a execucao de um empenho na base historica.
+
+Utiliza exclusivamente a base gastos_diretos.csv.
+
+Para empenhos da base atual, referentes aos exercicios
+de 2022 a 2026, priorize consultar_empenho_atual.
+
+Args:
+    ano: Exercicio de referencia do empenho.
+    codigo_unidade: Codigo da unidade orcamentaria.
+    numero_empenho: Numero identificador do empenho.
+
+Returns:
+    Dicionario com os resultados da execucao
+    orcamentaria do empenho na base historica.
+
+Notes:
+    A ausencia de registros nesta base nao comprova
+    a inexistencia do empenho em outras bases.
+"""
 
     df = carregar_despesas()
 
@@ -188,10 +224,28 @@ def consultar_execucao(
     codigo_unidade: int | None = None
 ) -> dict:
     """
-    Consulta agregada da execução orçamentária.
+    Consulta agregada da execucao orcamentaria historica.
 
-    Valores liquidados e pagos são preliminares.
-    Não calcula saldos ou restos a pagar.
+    Utiliza exclusivamente a base gastos_diretos.csv.
+
+    Para consultas referentes aos exercicios recentes,
+    de 2022 a 2026, priorize consultar_execucao_atual.
+
+    Args:
+        ano: Exercicio de referencia na base historica.
+        codigo_unidade: Codigo opcional da unidade
+            orcamentaria.
+
+    Returns:
+        Dicionario com os resultados da consulta historica
+        ou status sem_dados quando nao existirem registros
+        correspondentes nessa base.
+
+    Notes:
+        Valores liquidados e pagos sao preliminares.
+        Nao calcula saldos ou restos a pagar.
+        A ausencia de registros na base historica nao
+        significa ausencia de registros na base atual.
     """
 
     pasta = RAIZ / "data" / "processed" / "despesas"
