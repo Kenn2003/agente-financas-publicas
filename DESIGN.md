@@ -77,7 +77,7 @@ Hierarchy comes from small tonal shifts, thin borders, and a restrained shadow. 
 - Navigation, panels, KPIs, badges, charts, filters, and status notices use shared CSS and Python primitives in `dash_app/components/`.
 - Every data surface distinguishes ready, empty, unavailable, and error states. Missing local sources display an explanation and do not fabricate figures.
 - Charts use Plotly transitions around 240ms, while `prefers-reduced-motion: reduce` disables CSS transitions and entrance motion.
-- All interface data is aggregated. No page displays names, taxpayer identifiers, contract descriptions, or individual debt records.
+- Summary surfaces remain aggregated. The contract audit may reveal only public locator metadata for flagged records: source ID, contract key, agency ID, instrument type, exercise, and dates directly used by the rule. It never displays names, contract inspectors, descriptions, individual contract values, taxpayer identifiers, or individual active-debt records.
 - Alerts are triage signals, not findings of irregularity. Estimated geographic measures and synthetic model outputs are labeled and constrained in context.
 
 ## Content and visualization
