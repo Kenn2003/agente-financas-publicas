@@ -136,6 +136,8 @@ O comando acima segue a rota determinística, sem LLM. Consultas em linguagem na
 - Controle centralizado de tentativas e restauração do histórico em caso de falha.
 - Registro de métricas, chamadas e retornos observados no histórico nativo.
 - Degradação controlada e preservação da auditoria determinística.
+- Fallback externo dos especialistas por ferramentas compatíveis, condicionado à variável `SPECIALIST_EXTERNAL_FALLBACK_ENABLED=true` e à confirmação de que nenhuma ferramenta ou evidência foi executada na tentativa Gemini com falha.
+- Até uma nova tentativa Gemini, controlada por `GEMINI_MAX_RETRIES` (valor padrão: `1`). O fallback externo só é considerado para falhas recuperáveis e telemetria/histórico restaurados.
 
 ### Validação de 28/11/2026
 
@@ -154,6 +156,10 @@ O comando acima segue a rota determinística, sem LLM. Consultas em linguagem na
 
 O fallback do roteamento foi aprovado; a integração conversacional completa não foi aprovada neste teste. A causa da latência excessiva não foi determinada. A telemetria baseada em histórico não garante observação integral de chamadas interrompidas.
 
+### Validação integrada de 30/11/2026
+
+O registro `docs/evidencias/auditoria/60F_consolidacao_regressao_final.txt` reúne cinco consultas experimentais, uma por especialista. As cinco respostas foram concluídas após fallback para Groq em 30,1121 s acumulados (6,0224 s em média). A validação manual reportou 12/12 indicadores monetários e 23/23 indicadores não monetários corretos, mas também uma ocorrência temporal identificada como alucinação. A amostra é pequena, não compara provedores sob condições controladas e não equivale a uma avaliação de qualidade ou certificação. O próprio relatório registra ressalvas semânticas, contagem incompleta de tokens e ausência de conciliação contábil oficial.
+
 ### Configuração proposta para a próxima revisão
 
 ```dotenv
@@ -161,11 +167,11 @@ GEMINI_MODEL=gemini-3.6-flash
 GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite
 ```
 
-Os nomes acima são uma proposta de configuração; preservar a variável principal efetivamente consumida pelo projeto caso seja diferente. A variável alternativa ainda precisa ser lida pelo código. A disponibilidade dos identificadores depende da API e da conta utilizada.
+O código lê `GEMINI_MODEL` e, quando `GEMINI_MODEL_FALLBACK_ENABLED=true`, considera `GEMINI_FALLBACK_MODEL` como modelo alternativo. A disponibilidade dos identificadores depende da API e da conta utilizada.
 
-Fluxo pretendido: modelo Gemini principal → modelo Gemini alternativo → provedor secundário habilitado (no roteamento). A alternância de modelo deve respeitar a classificação de exceções, o orçamento de tempo e as restrições de governança. Não repetir automaticamente operações quando houver ferramentas já observadas ou telemetria insuficiente. Quotas compartilhadas podem impedir a recuperação por troca de modelo.
+No roteamento, o fluxo usa os provedores habilitados na configuração. Nos especialistas, pode usar Gemini principal → modelo Gemini alternativo (se habilitado) → provedor compatível (se o fallback externo estiver habilitado). A alternância respeita a classificação de exceções, a restauração do histórico e as restrições de governança. Não repetir operações quando houver ferramentas já observadas ou telemetria insuficiente. Quotas compartilhadas podem impedir a recuperação.
 
-O fallback externo dos especialistas não está implementado; depende de compatibilidade com as ferramentas nativas. O retry centralizado está integrado com `max_tentativas=1` nesta versão, portanto sem repetição efetiva no fluxo operacional dos especialistas.
+O fallback externo dos especialistas está implementado para Groq e OpenRouter, mas fica desativado por padrão e depende de credenciais/configuração. Ele só deve prosseguir quando a falha for recuperável, o histórico puder ser restaurado e não houver chamada de ferramenta ou evidência observada; não contorna bloqueios de governança. A duração de chamadas interrompidas pode continuar alta, e o uso de fallback não garante resposta correta.
 
 ## 5. Governança
 
@@ -177,10 +183,9 @@ O fallback externo dos especialistas não está implementado; depende de compati
 
 ## 6. Pendências e limites da entrega
 
-- Integração da interface com os retornos determinísticos.
-- Alternância de modelos Gemini e limitação efetiva de tempo dos especialistas.
-- Consolidação da telemetria por tentativa antes de habilitar repetição operacional.
-- Fallback externo dos especialistas, condicionado à compatibilidade técnica.
-- Regressão global após as últimas alterações.
+- Avaliação controlada com amostras maiores e métricas de latência/qualidade comparáveis.
+- Confirmar cobertura e precisão da telemetria em falhas e tentativas interrompidas.
+- Rever limites de tempo efetivos dos especialistas e custo/quotas dos provedores.
+- Regressão global da aplicação após a integração do fallback externo.
 
 A versão preliminar destina-se à integração acadêmica, não à operação tributária em produção. As evidências experimentais anteriores não constituem certificação da versão atual.

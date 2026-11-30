@@ -74,6 +74,155 @@ def _mensagem(role, content, meta=None, agente=None):
     )
 
 
+def _numero_segundos(valor):
+    try:
+        segundos = max(0.0, float(valor or 0))
+    except (TypeError, ValueError):
+        segundos = 0.0
+    return f"{segundos:.2f}".replace(".", ",")
+
+
+def _resumir_desempenho(resultado):
+    """Seleciona apenas tempos e estado de fallback para a interface."""
+    metricas = resultado.get("metricas_especialistas")
+    if not isinstance(metricas, list) or not metricas:
+        return None
+
+    nomes = {
+        "receitas": "Receitas",
+        "despesas": "Despesas",
+        "licitacoes": "Licitações",
+        "contratos": "Contratos",
+        "divida_ativa": "Dívida ativa",
+    }
+    provedores = {"gemini": "Gemini", "groq": "Groq", "openrouter": "OpenRouter"}
+    especialistas = []
+    for item in metricas:
+        if not isinstance(item, dict):
+            continue
+        try:
+            tempo = max(0.0, float(item.get("tempo_s") or 0))
+        except (TypeError, ValueError):
+            tempo = 0.0
+        try:
+            tentativas = max(0, int(item.get("total_tentativas") or 0))
+        except (TypeError, ValueError):
+            tentativas = 0
+        dominio = item.get("dominio")
+        if not isinstance(dominio, str):
+            dominio = ""
+        provedor = str(item.get("provedor") or "").casefold()
+        especialistas.append({
+            "nome": nomes.get(dominio, "Especialista"),
+            "tempo_s": tempo,
+            "status": "ok" if item.get("status") in {"ok", "resposta_recebida"} else "erro",
+            "fallback_modelo": bool(item.get("fallback_modelo")),
+            "fallback_externo": bool(item.get("fallback_externo")),
+            "provedor": provedores.get(provedor),
+            "tentativas": tentativas,
+        })
+
+    if not especialistas:
+        return None
+
+    metricas_gerais = resultado.get("metricas") or {}
+    if not isinstance(metricas_gerais, dict):
+        metricas_gerais = {}
+    tempo_total = resultado.get("tempo_execucao_s") or metricas_gerais.get("tempo_execucao_s") or 0
+    try:
+        tempo_total = max(0.0, float(tempo_total))
+    except (TypeError, ValueError):
+        tempo_total = sum(item["tempo_s"] for item in especialistas)
+
+    cobertura = resultado.get("cobertura_telemetria") or {}
+    if not isinstance(cobertura, dict):
+        cobertura = {}
+    rastreados = cobertura.get("especialistas_rastreados")
+    etapas_fallback = {
+        "roteamento": "roteamento",
+        "sintese": "síntese",
+    }
+    fallback_no_orquestrador = sorted({
+        etapas_fallback[item.get("etapa")]
+        for item in (resultado.get("metricas_llm") or [])
+        if isinstance(item, dict)
+        and item.get("fallback_utilizado")
+        and item.get("etapa") in etapas_fallback
+    })
+    try:
+        rastreados = max(0, int(rastreados)) if rastreados is not None else None
+    except (TypeError, ValueError):
+        rastreados = None
+    return {
+        "tempo_total_s": tempo_total,
+        "fallback_utilizado": bool(resultado.get("fallback_utilizado")),
+        "fallback_no_orquestrador": fallback_no_orquestrador,
+        "especialistas": especialistas,
+        "especialistas_rastreados": rastreados,
+    }
+
+
+def _cartao_desempenho(dados):
+    especialistas = dados["especialistas"]
+    maior_tempo = max((item["tempo_s"] for item in especialistas), default=0) or 1
+    usou_fallback = dados["fallback_utilizado"]
+
+    linhas = []
+    for item in especialistas:
+        largura = min(100, item["tempo_s"] / maior_tempo * 100)
+        detalhes = ["Fallback externo" if item["fallback_externo"] else "Modelo alternativo" if item["fallback_modelo"] else "Gemini principal"]
+        if item["provedor"] and item["fallback_externo"]:
+            detalhes.append(item["provedor"])
+        if item["tentativas"]:
+            detalhes.append(f"{item['tentativas']} tentativa(s)")
+        linhas.append(html.Div([
+            html.Div([
+                html.Span(item["nome"], className="assistant-performance-domain"),
+                html.Span(f"{_numero_segundos(item['tempo_s'])} s", className="assistant-performance-time"),
+            ], className="assistant-performance-row"),
+            html.Div(
+                html.Div(className="assistant-performance-bar", style={"width": f"{largura:.1f}%"}),
+                className="assistant-performance-track",
+                role="img",
+                **{"aria-label": f"{_numero_segundos(item['tempo_s'])} segundos para {item['nome']}"},
+            ),
+            html.Div([
+                html.Span("Resposta concluída" if item["status"] == "ok" else "Falha"),
+                html.Span(" · ".join(detalhes)),
+            ], className="assistant-performance-detail"),
+        ], className="assistant-performance-item"))
+
+    cobertura = dados.get("especialistas_rastreados")
+    nota_cobertura = (
+        f"Telemetria interna disponível em {cobertura} de {len(especialistas)} especialistas."
+        if cobertura is not None and cobertura < len(especialistas)
+        else "Tempos indicativos desta consulta; não medem a qualidade da resposta."
+    )
+    resumo = (
+        f"{_numero_segundos(dados['tempo_total_s'])} s no total · "
+        f"{len(especialistas)} especialista(s) · "
+        f"{'fallback utilizado' if usou_fallback else 'sem fallback'}"
+    )
+    if dados.get("fallback_no_orquestrador"):
+        resumo += " no " + " e ".join(dados["fallback_no_orquestrador"])
+    return html.Details([
+        html.Summary([
+            html.Span("Desempenho consolidado", className="assistant-performance-title"),
+            html.Span(resumo, className="assistant-performance-summary"),
+        ], className="assistant-performance-heading"),
+        html.Div([
+            *linhas,
+            *([
+                html.P(
+                    "Fallback aplicado no " + " e ".join(dados["fallback_no_orquestrador"]) + ".",
+                    className="assistant-performance-note",
+                ),
+            ] if dados.get("fallback_no_orquestrador") else []),
+            html.P(nota_cobertura, className="assistant-performance-note"),
+        ], className="assistant-performance-body"),
+    ], className="assistant-performance")
+
+
 def _boas_vindas():
     return html.Div([
         html.Div("FP", className="chat-avatar chat-avatar-brand chat-welcome-mark", **{"aria-hidden": "true"}),
@@ -215,6 +364,7 @@ def conversar(_enviar, _limpar, _limpar_mobile, pergunta, historico):
         return historico, no_update, pergunta, mensagem
 
     historico.append({"role": "user", "content": pergunta.strip()})
+    desempenho = None
     try:
         from src.agents.orchestrador import Orquestrador
         resultado = Orquestrador().executar(pergunta.strip())
@@ -225,6 +375,7 @@ def conversar(_enviar, _limpar, _limpar_mobile, pergunta, historico):
         tarefas = resultado.get("agentes_acionados", [])
         respostas_por_agente = resultado.get("respostas_por_agente")
         observacoes = resultado.get("observacoes", [])
+        desempenho = _resumir_desempenho(resultado)
 
         if isinstance(respostas_por_agente, dict) and respostas_por_agente:
             for agente, texto in respostas_por_agente.items():
@@ -252,11 +403,18 @@ def conversar(_enviar, _limpar, _limpar_mobile, pergunta, historico):
             if status == "parcial":
                 meta = (meta + " · Resposta parcial; um ou mais agentes não concluíram.").strip(" ·")
             historico.append({"role": "assistant", "content": resposta, "status": status, "meta": meta})
+        if desempenho:
+            historico.append({"role": "assistant", "kind": "performance", "metrics": desempenho})
     except Exception:
         status = "erro_execucao"
         resposta = "Não consegui consultar os agentes agora. Verifique a configuração local do Gemini e tente novamente."
         historico.append({"role": "assistant", "content": resposta, "status": status, "meta": "A consulta não foi concluída."})
 
-    conteudo = [_mensagem(item["role"], item["content"], item.get("meta"), item.get("agent")) for item in historico]
+    conteudo = [
+        _cartao_desempenho(item["metrics"])
+        if item.get("kind") == "performance"
+        else _mensagem(item["role"], item["content"], item.get("meta"), item.get("agent"))
+        for item in historico
+    ]
     feedback = "Consulta concluída." if status not in {"erro_execucao", "erro_roteamento"} else "O serviço não concluiu a consulta."
     return historico, conteudo, "", feedback

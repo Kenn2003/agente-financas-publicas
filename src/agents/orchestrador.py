@@ -1,52 +1,39 @@
 import json
+import os
+import time
+from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 
-from dotenv import load_dotenv
-
 import httpx
-import time
-
+from dotenv import load_dotenv
 from google.genai import errors as gemini_errors
 
-from src.llm.exceptions import (
-    LLMError,
-    ErroRecuperavel,
-    LimiteRequisicoes,
-    ProvedorIndisponivel,
-    ProvedoresEsgotados,
-    TempoLimiteExcedido,
-    RespostaInvalida,
-    ErroConfiguracao,
-    ErroNaoRecuperavel,
-    ViolacaoGovernanca
-)
-
-from src.governance.controle_cobranca import (
-    verificar_protecao_iptu_social
-)
+from src.agents.auditoria_geral import executar_auditoria_geral
+from src.agents.contexto import ContextoOrquestrador
+from src.agents.contratos.agent import AgenteContratos
+from src.agents.despesas.agent import AgenteDespesas
+from src.agents.divida_ativa.agent import AgenteDividaAtiva
+from src.agents.licitacoes.agent import AgenteLicitacoes
 from src.agents.prompts_orchestrador import (
     PROMPT_ROTEAMENTO,
     PROMPT_SINTESE,
 )
-
 from src.agents.receitas.agent import AgenteReceitas
-from src.agents.despesas.agent import AgenteDespesas
-from src.agents.licitacoes.agent import AgenteLicitacoes
-from src.agents.contratos.agent import AgenteContratos
-from src.agents.divida_ativa.agent import AgenteDividaAtiva
-
+from src.governance.controle_cobranca import verificar_protecao_iptu_social
 from src.llm.base import SolicitacaoLLM
-
-from src.llm.fallback import GerenciadorFallback
-
-from src.agents.contexto import ContextoOrquestrador
-
-from src.agents.auditoria_geral import (
-    executar_auditoria_geral
+from src.llm.exceptions import (
+    ErroConfiguracao,
+    ErroNaoRecuperavel,
+    LimiteRequisicoes,
+    LLMError,
+    ProvedoresEsgotados,
+    ProvedorIndisponivel,
+    RespostaInvalida,
+    TempoLimiteExcedido,
+    ViolacaoGovernanca,
 )
-
-from collections import Counter
+from src.llm.fallback import GerenciadorFallback
 
 RAIZ = Path(__file__).resolve().parents[2]
 load_dotenv(RAIZ / ".env")
@@ -614,7 +601,84 @@ class Orquestrador:
                 "do especialista."
             )
 
-        agente.chat = novo_chat    
+        agente.chat = novo_chat   
+        
+    @staticmethod
+    def alternar_modelo_especialista(
+        agente,
+        modelo: str,
+        historico: list
+    ) -> None:
+        """
+        Recria a sessao Gemini com outro modelo,
+        preservando configuracao e historico.
+
+        Nao altera o cliente HTTP, as ferramentas
+        ou as instrucoes do especialista.
+        """
+
+        if not isinstance(modelo, str):
+            raise TypeError(
+                "O modelo deve ser uma string."
+            )
+
+        modelo = modelo.strip()
+
+        if not modelo:
+            raise ValueError(
+                "O modelo nao pode estar vazio."
+            )
+
+        novo_chat = agente.client.chats.create(
+            model=modelo,
+            config=agente.config,
+            history=deepcopy(historico)
+        )
+
+        historico_restaurado = novo_chat.get_history(
+            curated=True
+        )
+
+        if historico_restaurado != historico:
+
+            raise ErroNaoRecuperavel(
+                "Falha na preservacao do historico "
+                "durante a alternancia de modelo."
+            )
+
+        agente.chat = novo_chat
+        agente.modelo = modelo
+        
+    @staticmethod
+    def obter_modelo_alternativo_gemini(
+        modelo_atual: str
+    ) -> str | None:
+
+        habilitado = os.getenv(
+            "GEMINI_MODEL_FALLBACK_ENABLED",
+            "false"
+        ).strip().lower() in {
+            "true",
+            "1",
+            "yes",
+            "sim"
+        }
+
+        if not habilitado:
+            return None
+
+        modelo_alternativo = os.getenv(
+            "GEMINI_FALLBACK_MODEL",
+            ""
+        ).strip()
+
+        if not modelo_alternativo:
+            return None
+
+        if modelo_alternativo == modelo_atual:
+            return None
+
+        return modelo_alternativo    
     
     def executar_especialista_com_retry(
         self,
@@ -624,6 +688,13 @@ class Orquestrador:
         max_tentativas: int = 2,
         espera_inicial: float = 1.0
     ) -> tuple[str, list[dict]]:
+        """
+        Executa o especialista com retry controlado
+        e fallback entre modelos Gemini.
+
+        Preserva o historico, as ferramentas nativas,
+        a configuracao e a telemetria por tentativa.
+        """
 
         if max_tentativas < 1:
             raise ValueError(
@@ -637,8 +708,16 @@ class Orquestrador:
 
         tentativas = []
 
+        modelo_original = agente.modelo
+
         historico_inicial = (
             self.capturar_historico_especialista(agente)
+        )
+
+        modelo_alternativo = (
+            self.obter_modelo_alternativo_gemini(
+                modelo_original
+            )
         )
 
         for tentativa in range(1, max_tentativas + 1):
@@ -652,13 +731,17 @@ class Orquestrador:
             registro = {
                 "dominio": dominio,
                 "provedor": "gemini",
-                "modelo": getattr(agente, "modelo", None),
+                "modelo": agente.modelo,
                 "tentativa": tentativa,
                 "status": "pendente",
                 "tipo_erro": None,
                 "erro_original": None,
                 "tempo_s": None,
                 "retry": tentativa > 1,
+                "fallback_modelo": (
+                    agente.modelo != modelo_original
+                ),
+                "modelo_original": modelo_original,
                 "historico_restaurado": False,
                 "motivo_sem_retry": None,
                 "telemetria": None
@@ -684,13 +767,13 @@ class Orquestrador:
 
                 registro["status"] = "erro"
 
-                registro["tipo_erro"] = (
-                    type(erro_classificado).__name__
-                )
+                registro["tipo_erro"] = type(
+                    erro_classificado
+                ).__name__
 
-                registro["erro_original"] = (
-                    type(erro).__name__
-                )
+                registro["erro_original"] = type(
+                    erro
+                ).__name__
 
                 registro["tempo_s"] = round(
                     time.perf_counter() - inicio,
@@ -715,7 +798,24 @@ class Orquestrador:
                     )
                 )
 
-                if not permite_retry:
+                permite_fallback = (
+                    modelo_alternativo is not None
+                    and agente.modelo != modelo_alternativo
+                    and isinstance(
+                        erro_classificado,
+                        (
+                            ProvedorIndisponivel,
+                            RespostaInvalida,
+                            TempoLimiteExcedido
+                        )
+                    )
+                )
+
+                permite_nova_tentativa = (
+                    permite_retry or permite_fallback
+                )
+
+                if not permite_nova_tentativa:
 
                     registro["motivo_sem_retry"] = (
                         "politica_de_excecoes"
@@ -727,7 +827,7 @@ class Orquestrador:
                         "limite_de_tentativas"
                     )
 
-                    permite_retry = False
+                    permite_nova_tentativa = False
 
                 elif (
                     not telemetria["disponivel"]
@@ -738,7 +838,7 @@ class Orquestrador:
                         "telemetria_indisponivel"
                     )
 
-                    permite_retry = False
+                    permite_nova_tentativa = False
 
                 elif (
                     telemetria["chamadas"]
@@ -749,10 +849,9 @@ class Orquestrador:
                         "ferramentas_ja_observadas"
                     )
 
-                    permite_retry = False
+                    permite_nova_tentativa = False
 
-                # Restaurar o estado conversacional
-                # apos uma tentativa malsucedida.
+                # Restaurar o estado anterior a consulta.
 
                 try:
 
@@ -769,11 +868,10 @@ class Orquestrador:
                         "falha_restauracao_historico"
                     )
 
-                    registro["erro_restauracao"] = (
-                        type(erro_restauracao).__name__
-                    )
+                    registro["erro_restauracao"] = type(
+                        erro_restauracao
+                    ).__name__
 
-                    # Preservar bloqueios de governanca.
                     if isinstance(
                         erro_classificado,
                         ViolacaoGovernanca
@@ -781,7 +879,6 @@ class Orquestrador:
                         erro_classificado.tentativas = (
                             tentativas
                         )
-
                         raise erro_classificado
 
                     falha = ErroNaoRecuperavel(
@@ -793,16 +890,87 @@ class Orquestrador:
 
                     raise falha from erro_restauracao
 
-                if permite_retry:
+                # Executar fallback intraprovedor.
 
-                    espera = (
-                        espera_inicial
-                        * (2 ** (tentativa - 1))
+                if permite_nova_tentativa:
+
+                    if permite_fallback:
+
+                        try:
+
+                            self.alternar_modelo_especialista(
+                                agente=agente,
+                                modelo=modelo_alternativo,
+                                historico=historico_inicial
+                            )
+
+                            registro["proximo_modelo"] = (
+                                modelo_alternativo
+                            )
+
+                            registro["estrategia_recuperacao"] = (
+                                "fallback_modelo"
+                            )
+
+                        except Exception as erro_alternancia:
+
+                            registro["motivo_sem_retry"] = (
+                                "falha_alternancia_modelo"
+                            )
+
+                            registro["erro_alternancia"] = type(
+                                erro_alternancia
+                            ).__name__
+
+                            falha = ErroNaoRecuperavel(
+                                "Nao foi possivel alternar "
+                                "o modelo do especialista."
+                            )
+
+                            falha.tentativas = tentativas
+
+                            raise falha from erro_alternancia
+
+                    else:
+
+                        registro["proximo_modelo"] = (
+                            agente.modelo
+                        )
+
+                        registro["estrategia_recuperacao"] = (
+                            "retry_mesmo_modelo"
+                        )
+
+                    espera = espera_inicial * (
+                        2 ** (tentativa - 1)
                     )
 
                     time.sleep(espera)
 
                     continue
+
+                # Se todas as tentativas falharem,
+                # retornar ao modelo original.
+
+                if agente.modelo != modelo_original:
+
+                    try:
+
+                        self.alternar_modelo_especialista(
+                            agente=agente,
+                            modelo=modelo_original,
+                            historico=historico_inicial
+                        )
+
+                    except Exception as erro_restauracao:
+
+                        registro["erro_restauracao"] = type(
+                            erro_restauracao
+                        ).__name__
+
+                        registro["motivo_sem_retry"] = (
+                            "falha_restauracao_modelo_original"
+                        )
 
                 erro_classificado.tentativas = tentativas
 
@@ -836,7 +1004,6 @@ class Orquestrador:
     
         import re
         import time
-    
         from copy import deepcopy
     
         inicio = time.perf_counter()
@@ -944,7 +1111,12 @@ class Orquestrador:
                 },
         
                 "fallback_utilizado": (
-                    metricas["llm"]["fallback_utilizado"]
+                    metricas["llm"]["fallback_utilizado"] 
+                    or any(
+                        metrica.get("fallback_modelo", False)
+                        or metrica.get("fallback_externo", False)
+                        for metrica in metricas_especialistas
+                        ) 
                 ),
         
                 "tempo_execucao_s": tempo_total,
@@ -1200,28 +1372,21 @@ class Orquestrador:
                     "tokens_entrada": None,
                     "tokens_saida": None,
                     "chamadas_ferramentas": None,
-                    "telemetria_interna_disponivel": False
+                    "telemetria_interna_disponivel": False,
+                    "tentativas": [],
+                    "total_tentativas": 0,
+                    "retries": 0,
+                    "evidencias_observadas": 0,
+                    "evidencias_tentativas_falhas": [],
+                    "fallback_modelo": False,
+                    "modelo_original": getattr(
+                        agente, "modelo", None
+                    ),
+                    "modelo_final": None,
                 }
                 
-                inicio_historico = None
-
-                try:
-                
-                    chat = getattr(agente, "chat", None)
-                
-                    if chat is not None:
-                
-                        inicio_historico = len(
-                            chat.get_history()
-                        )
-                
-                except Exception as erro:
-                
-                    erros_telemetria.append({
-                        "dominio": nome,
-                        "etapa": "historico_inicial",
-                        "erro": type(erro).__name__
-                    })
+                tentativas_especialista = []
+                externas = []
 
                 try:
 
@@ -1232,52 +1397,81 @@ class Orquestrador:
                                 agente=agente,
                                 pergunta=pergunta_isolada,
                                 dominio=nome,
-                                max_tentativas=1
+                                max_tentativas=(
+                                    1 + min(
+                                        1,
+                                        max(
+                                            0,
+                                            int(
+                                                os.getenv(
+                                                    "GEMINI_MAX_RETRIES",
+                                                    "1"
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
                             )
                         )
                     
                     except Exception as erro_retry:
-                    
-                        tentativas_especialista = getattr(
-                            erro_retry,
-                            "tentativas",
-                            []
+
+                        tentativas_especialista = deepcopy(
+                            getattr(erro_retry, "tentativas", [])
                         )
-                    
-                        metrica_especialista["tentativas"] = (
-                            deepcopy(tentativas_especialista)
-                        )
-                    
-                        metrica_especialista["total_tentativas"] = len(
-                            tentativas_especialista
-                        )
-                    
-                        metrica_especialista["retries"] = max(
-                            0,
-                            len(tentativas_especialista) - 1
-                        )
-                    
+
                         if any(
-                            registro.get("erro_restauracao")
-                            for registro in tentativas_especialista
+                            r.get("erro_restauracao")
+                            for r in tentativas_especialista
                         ):
                             self.agentes.pop(nome, None)
-                    
-                        raise
-                    
-                    else:
-                    
-                        metrica_especialista["tentativas"] = (
-                            deepcopy(tentativas_especialista)
+
+                        habilitado = os.getenv(
+                            "SPECIALIST_EXTERNAL_FALLBACK_ENABLED",
+                            "false"
+                        ).strip().lower() in {"true", "1", "yes"}
+
+                        if not habilitado or not (
+                            self.fallback.permitir_fallback_especialista(
+                                erro_retry, tentativas_especialista,
+                                nome, pergunta_isolada
+                            )
+                        ):
+                            raise
+
+                        try:
+                            resultado, externas = (
+                                self.fallback.executar_especialista_externo(
+                                    agente, pergunta_isolada, nome
+                                )
+                            )
+                        except Exception as erro_externo:
+                            externas = getattr(
+                                erro_externo, "tentativas", []
+                            )
+                            raise
+                        finally:
+                            for registro in externas:
+                                registro = deepcopy(registro)
+                                registro["tentativa"] = (
+                                    len(tentativas_especialista) + 1
+                                )
+                                tentativas_especialista.append(registro)
+
+                    finally:
+
+                        registros = tentativas_especialista
+
+                        metrica_especialista["tentativas"] = deepcopy(
+                            registros
                         )
-                    
+
                         metrica_especialista["total_tentativas"] = len(
-                            tentativas_especialista
+                            registros
                         )
-                    
+
                         metrica_especialista["retries"] = max(
-                            0,
-                            len(tentativas_especialista) - 1
+                            0, len(registros) - 1
                         )
 
                     metrica_especialista["status"] = (
@@ -1301,49 +1495,115 @@ class Orquestrador:
                         - inicio_especialista,
                         4
                     )
-                    if inicio_historico is not None:
+
+                    tentativas = metrica_especialista["tentativas"]
                     
-                        telemetria = self.extrair_telemetria_nativa(
-                            agente=agente,
-                            dominio=nome,
-                            inicio_historico=inicio_historico
+                    metrica_especialista["fallback_modelo"] = any(
+                         registro.get("fallback_modelo", False)
+                         for registro in tentativas
+                     )
+                    metrica_especialista["fallback_externo"] = any(
+                        r.get("fallback_externo", False)
+                        for r in tentativas
+                    )
+                    
+                    if tentativas:
+                        
+                         metrica_especialista["provedor"] = (
+                             tentativas[-1].get("provedor", "gemini")
+                         )
+                         
+                         metrica_especialista["modelo_final"] = (
+                             tentativas[-1].get("modelo")
+                         )
+                    
+                         metrica_especialista["modelo"] = (
+                             tentativas[-1].get("modelo")
+                         ) 
+
+                    total_chamadas = 0
+                    total_evidencias = 0
+                    cobertura = []
+
+                    for registro in tentativas:
+
+                        telemetria = (
+                            registro.get("telemetria") or {}
                         )
-                    
-                        metricas_ferramentas.extend(
-                            telemetria["chamadas"]
+
+                        disponivel = (
+                            telemetria.get("disponivel", False)
+                            and not telemetria.get("erro")
                         )
-                    
-                        evidencias.extend(
-                            telemetria["evidencias"]
+
+                        cobertura.append(disponivel)
+
+                        chamadas = deepcopy(
+                            telemetria.get("chamadas", [])
                         )
-                    
-                        metrica_especialista[
-                            "telemetria_interna_disponivel"
-                        ] = telemetria["disponivel"]
-                    
-                        metrica_especialista[
-                            "chamadas_ferramentas"
-                        ] = (
-                            len(telemetria["chamadas"])
-                            if telemetria["disponivel"]
-                            else None
+
+                        retornos = deepcopy(
+                            telemetria.get("evidencias", [])
                         )
-                    
-                        metrica_especialista[
-                            "evidencias_observadas"
-                        ] = len(telemetria["evidencias"])
-                    
-                        if telemetria["erro"] is not None:
-                    
+
+                        for chamada in chamadas:
+
+                            chamada["tentativa"] = registro.get(
+                                "tentativa"
+                            )
+
+                            chamada["status_tentativa"] = (
+                                registro.get("status")
+                            )
+
+                            chamada["modelo"] = registro.get(
+                                "modelo"
+                            )
+
+                        metricas_ferramentas.extend(chamadas)
+
+                        total_chamadas += len(chamadas)
+                        total_evidencias += len(retornos)
+
+                        if registro.get("status") != "ok":
+
+                            metrica_especialista[
+                                "evidencias_tentativas_falhas"
+                            ].extend(retornos)
+
+                        if not disponivel:
+
                             erros_telemetria.append({
                                 "dominio": nome,
-                                "etapa": "extracao",
-                                "erro": telemetria["erro"]
+                                "etapa": "extracao_tentativa",
+                                "tentativa": registro.get(
+                                    "tentativa"
+                                ),
+                                "erro": (
+                                    telemetria.get("erro")
+                                    or "Telemetria indisponivel"
+                                )
                             })
+
+                    metrica_especialista[
+                        "telemetria_interna_disponivel"
+                    ] = bool(cobertura) and all(cobertura)
+
+                    metrica_especialista[
+                        "chamadas_ferramentas"
+                    ] = (
+                        total_chamadas
+                        if any(cobertura) or total_chamadas
+                        else None
+                    )
+
+                    metrica_especialista[
+                        "evidencias_observadas"
+                    ] = total_evidencias
 
                     metricas_especialistas.append(
                         metrica_especialista
-                    )    
+                    )
     
                 if not isinstance(resultado, str):
     
@@ -1369,6 +1629,28 @@ class Orquestrador:
                 metrica_especialista["status"] = "ok"
 
                 respostas[nome] = resultado
+                
+                tentativas = metrica_especialista["tentativas"]
+
+                if tentativas:
+                
+                    ultima_tentativa = tentativas[-1]
+                
+                    if ultima_tentativa.get("status") == "ok":
+                
+                        telemetria_final = (
+                            ultima_tentativa.get("telemetria")
+                            or {}
+                        )
+                
+                        evidencias.extend(
+                            deepcopy(
+                                telemetria_final.get(
+                                    "evidencias",
+                                    []
+                                )
+                            )
+                        )
     
             except ViolacaoGovernanca:
     
