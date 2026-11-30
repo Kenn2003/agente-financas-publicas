@@ -224,9 +224,25 @@ class AgenteReceitas:
                     "Configure o arquivo .env."
                 )
 
-            client = genai.Client(api_key=chave)
+            client = genai.Client(
+                api_key=chave,
+                http_options=types.HttpOptions(
+                    timeout=int(
+                        float(
+                            os.getenv(
+                                "GEMINI_TIMEOUT_SECONDS",
+                                "45"
+                            )
+                        ) * 1000
+                    ),
+                    retry_options=types.HttpRetryOptions(
+                        attempts=1
+                    )
+                )
+            )
 
         self.client = client
+
         self.modelo = modelo or os.getenv(
             "GEMINI_MODEL",
             "gemini-3.6-flash"

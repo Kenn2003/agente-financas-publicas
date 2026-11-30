@@ -1,0 +1,200 @@
+
+================================================================================
+EXPERIMENTO: 60F_consolidacao_regressao_final
+DATA: 2026-11-30T01:55:53-03:00
+DESCRICAO: Consolidacao da regressao integrada dos cinco especialistas com fallback real, sem simulacao de falhas.
+================================================================================
+
+{
+    "total_consultas": 5,
+    "consultas_bem_sucedidas": 5,
+    "consultas_malsucedidas": 0,
+    "taxa_sucesso_pct": 100.0,
+    "tempo_total_s": 30.1121,
+    "tempo_medio_s": 6.0224,
+    "consultas_com_fallback": 5,
+    "total_evidencias": 5,
+    "validacao_manual": {
+        "indicadores_monetarios_corretos": 12,
+        "indicadores_monetarios_avaliados": 12,
+        "indicadores_e_datas_corretos": 23,
+        "indicadores_e_datas_avaliados": 23,
+        "alucinacoes_monetarias_identificadas": 0,
+        "alucinacoes_temporais_identificadas": 1,
+        "ressalvas_semanticas": true
+    },
+    "limitacoes": [
+        "Amostra de cinco consultas.",
+        "Ausencia de comparacao experimental controlada.",
+        "Persistencia de limites de requisicoes do Gemini.",
+        "Afirmacoes textuais parcialmente sem evidencia.",
+        "Contagem incompleta de tokens dos especialistas.",
+        "OpenRouter validado isoladamente em receitas.",
+        "Ausencia de conciliacao contabil oficial."
+    ],
+    "resultados_por_dominio": [
+        {
+            "dominio": "receitas",
+            "status": "ok",
+            "tempo_s": 5.4507,
+            "provedor_final": "groq",
+            "modelo_final": "openai/gpt-oss-120b",
+            "fallback_utilizado": true,
+            "fallback_externo": true,
+            "ferramentas": [
+                {
+                    "dominio": "receitas",
+                    "ferramenta": "consultar_receitas",
+                    "argumentos": {
+                        "ano": 2025,
+                        "codigo_orgao": null,
+                        "mes": null,
+                        "orgao": null
+                    },
+                    "status": "ok",
+                    "tempo_s": 0.492,
+                    "tentativa": 2,
+                    "status_tentativa": "ok",
+                    "modelo": "openai/gpt-oss-120b"
+                }
+            ],
+            "total_evidencias": 1,
+            "falhas": [],
+            "erros_telemetria": [],
+            "governanca": {
+                "cobranca_autorizada": false,
+                "revisao_humana_necessaria": true,
+                "dados_oficiais_verificados": false
+            }
+        },
+        {
+            "dominio": "despesas",
+            "status": "ok",
+            "tempo_s": 11.0766,
+            "provedor_final": "groq",
+            "modelo_final": "openai/gpt-oss-120b",
+            "fallback_utilizado": true,
+            "fallback_externo": true,
+            "ferramentas": [
+                {
+                    "dominio": "despesas",
+                    "ferramenta": "consultar_execucao_atual",
+                    "argumentos": {
+                        "ano": 2025
+                    },
+                    "status": "ok",
+                    "tempo_s": 7.3217,
+                    "tentativa": 2,
+                    "status_tentativa": "ok",
+                    "modelo": "openai/gpt-oss-120b"
+                }
+            ],
+            "total_evidencias": 1,
+            "falhas": [],
+            "erros_telemetria": [],
+            "governanca": {
+                "cobranca_autorizada": false,
+                "revisao_humana_necessaria": true,
+                "dados_oficiais_verificados": false
+            }
+        },
+        {
+            "dominio": "licitacoes",
+            "status": "ok",
+            "tempo_s": 4.0926,
+            "provedor_final": "groq",
+            "modelo_final": "openai/gpt-oss-120b",
+            "fallback_utilizado": true,
+            "fallback_externo": true,
+            "ferramentas": [
+                {
+                    "dominio": "licitacoes",
+                    "ferramenta": "resumir_licitacoes",
+                    "argumentos": {
+                        "ano": 2025
+                    },
+                    "status": "ok",
+                    "tempo_s": 0.1556,
+                    "tentativa": 2,
+                    "status_tentativa": "ok",
+                    "modelo": "openai/gpt-oss-120b"
+                }
+            ],
+            "total_evidencias": 1,
+            "falhas": [],
+            "erros_telemetria": [],
+            "governanca": {
+                "cobranca_autorizada": false,
+                "revisao_humana_necessaria": true,
+                "dados_oficiais_verificados": false
+            }
+        },
+        {
+            "dominio": "contratos",
+            "status": "ok",
+            "tempo_s": 4.9889,
+            "provedor_final": "groq",
+            "modelo_final": "openai/gpt-oss-120b",
+            "fallback_utilizado": true,
+            "fallback_externo": true,
+            "ferramentas": [
+                {
+                    "dominio": "contratos",
+                    "ferramenta": "resumir_contratos",
+                    "argumentos": {
+                        "ano": 2025
+                    },
+                    "status": "ok",
+                    "tempo_s": 0.407,
+                    "tentativa": 2,
+                    "status_tentativa": "ok",
+                    "modelo": "openai/gpt-oss-120b"
+                }
+            ],
+            "total_evidencias": 1,
+            "falhas": [],
+            "erros_telemetria": [],
+            "governanca": {
+                "cobranca_autorizada": false,
+                "revisao_humana_necessaria": true,
+                "dados_oficiais_verificados": false
+            }
+        },
+        {
+            "dominio": "divida_ativa",
+            "status": "ok",
+            "tempo_s": 4.5033,
+            "provedor_final": "groq",
+            "modelo_final": "openai/gpt-oss-120b",
+            "fallback_utilizado": true,
+            "fallback_externo": true,
+            "ferramentas": [
+                {
+                    "dominio": "divida_ativa",
+                    "ferramenta": "resumo_divida_ativa",
+                    "argumentos": {},
+                    "status": "ok",
+                    "tempo_s": 0.1709,
+                    "tentativa": 2,
+                    "status_tentativa": "ok",
+                    "modelo": "openai/gpt-oss-120b"
+                }
+            ],
+            "total_evidencias": 1,
+            "falhas": [],
+            "erros_telemetria": [],
+            "governanca": {
+                "cobranca_autorizada": false,
+                "revisao_humana_necessaria": true,
+                "dados_oficiais_verificados": false,
+                "exercicio": 2026,
+                "decisao": "revisao_humana",
+                "elegibilidade_pessoal": "indeterminada",
+                "elegibilidade_automatica": "indeterminada",
+                "motivo": "Possível benefício, situação pendente ou insuficiência de comprovação oficial.",
+                "fundamento_legal": "LC Municipal 285/2013, art. 20, incisos II e III, §§ 1º e 2º",
+                "limitacao": "A base atual não permite verificar a elegibilidade individual ao IPTU Social."
+            }
+        }
+    ]
+}

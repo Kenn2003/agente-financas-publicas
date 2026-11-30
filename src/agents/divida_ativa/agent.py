@@ -79,7 +79,17 @@ class AgenteDividaAtiva:
         )
 
         self.client = genai.Client(
-            api_key=api_key
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                timeout=int(
+                    float(
+                        os.getenv("GEMINI_TIMEOUT_SECONDS", "45")
+                    ) * 1000
+                ),
+                retry_options=types.HttpRetryOptions(
+                    attempts=1
+                )
+            )
         )
 
         self.config = types.GenerateContentConfig(
