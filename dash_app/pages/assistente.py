@@ -65,7 +65,12 @@ def _mensagem(role, content, meta=None, agente=None):
         avatar = _avatar_agente(None)
         autor = "FinPalmas IA"
 
-    blocos = [html.Div(autor, className="chat-author"), html.Div(content, className="chat-copy")]
+    conteudo = (
+        html.Div(content, className="chat-copy chat-copy-plain")
+        if user
+        else dcc.Markdown(content, className="chat-copy chat-copy-markdown")
+    )
+    blocos = [html.Div(autor, className="chat-author"), conteudo]
     if meta:
         blocos.append(html.Div(meta, className="chat-meta"))
     return html.Article(
@@ -83,9 +88,9 @@ def _numero_segundos(valor):
 
 
 def _resumir_desempenho(resultado):
-    """Seleciona apenas tempos e estado de fallback para a interface."""
+    """Resume tempos, tentativas e cobertura sem expor argumentos ou resultados de ferramentas."""
     metricas = resultado.get("metricas_especialistas")
-    if not isinstance(metricas, list) or not metricas:
+    if not isinstance(metricas, list):
         return None
 
     nomes = {
@@ -95,7 +100,13 @@ def _resumir_desempenho(resultado):
         "contratos": "Contratos",
         "divida_ativa": "Dívida ativa",
     }
-    provedores = {"gemini": "Gemini", "groq": "Groq", "openrouter": "OpenRouter"}
+    provedores = {
+        "gemini": "Gemini",
+        "gemini_fallback": "Gemini alternativo",
+        "groq": "Groq",
+        "openrouter": "OpenRouter",
+        "deepseek": "DeepSeek",
+    }
     especialistas = []
     for item in metricas:
         if not isinstance(item, dict):
@@ -104,14 +115,34 @@ def _resumir_desempenho(resultado):
             tempo = max(0.0, float(item.get("tempo_s") or 0))
         except (TypeError, ValueError):
             tempo = 0.0
+        tentativas_brutas = item.get("total_tentativas")
         try:
-            tentativas = max(0, int(item.get("total_tentativas") or 0))
+            tentativas = max(0, int(tentativas_brutas)) if tentativas_brutas is not None else None
         except (TypeError, ValueError):
-            tentativas = 0
+            tentativas = None
         dominio = item.get("dominio")
         if not isinstance(dominio, str):
             dominio = ""
         provedor = str(item.get("provedor") or "").casefold()
+        tentativas_detalhadas = []
+        for tentativa in item.get("tentativas") or []:
+            if not isinstance(tentativa, dict):
+                continue
+            nome_provedor = str(tentativa.get("provedor") or "").casefold()
+            try:
+                tempo_tentativa = max(0.0, float(tentativa.get("tempo_s") or 0))
+            except (TypeError, ValueError):
+                tempo_tentativa = 0.0
+            tentativas_detalhadas.append({
+                "provedor": provedores.get(nome_provedor, "Provedor"),
+                "modelo": str(tentativa.get("modelo") or ""),
+                "status": "concluída" if tentativa.get("status") == "ok" else "falhou",
+                "tipo_erro": str(tentativa.get("tipo_erro") or ""),
+                "status_http": tentativa.get("status_http"),
+                "tempo_s": tempo_tentativa,
+            })
+        if tentativas is None and tentativas_detalhadas:
+            tentativas = len(tentativas_detalhadas)
         especialistas.append({
             "nome": nomes.get(dominio, "Especialista"),
             "tempo_s": tempo,
@@ -120,10 +151,11 @@ def _resumir_desempenho(resultado):
             "fallback_externo": bool(item.get("fallback_externo")),
             "provedor": provedores.get(provedor),
             "tentativas": tentativas,
+            "tentativas_detalhadas": tentativas_detalhadas,
+            "telemetria_completa": bool(item.get("telemetria_interna_disponivel")),
+            "chamadas_ferramentas": item.get("chamadas_ferramentas"),
+            "evidencias_observadas": item.get("evidencias_observadas"),
         })
-
-    if not especialistas:
-        return None
 
     metricas_gerais = resultado.get("metricas") or {}
     if not isinstance(metricas_gerais, dict):
@@ -138,10 +170,28 @@ def _resumir_desempenho(resultado):
     if not isinstance(cobertura, dict):
         cobertura = {}
     rastreados = cobertura.get("especialistas_rastreados")
-    etapas_fallback = {
-        "roteamento": "roteamento",
-        "sintese": "síntese",
-    }
+    etapas_fallback = {"roteamento": "roteamento", "sintese": "síntese"}
+    tentativas_provedores = []
+    for tentativa in (resultado.get("metricas_llm") or []):
+        if not isinstance(tentativa, dict):
+            continue
+        provedor = str(tentativa.get("provedor") or "desconhecido").casefold()
+        status_tentativa = str(tentativa.get("status") or "desconhecido")
+        try:
+            tempo_tentativa = max(0.0, float(tentativa.get("tempo_s") or 0))
+        except (TypeError, ValueError):
+            tempo_tentativa = 0.0
+        tentativas_provedores.append({
+            "etapa": etapas_fallback.get(tentativa.get("etapa"), str(tentativa.get("etapa") or "consulta")),
+            "provedor": provedores.get(provedor, provedor.replace("_", " ").title()),
+            "provedor_id": provedor,
+            "modelo": str(tentativa.get("modelo") or ""),
+            "status": status_tentativa,
+            "tipo_erro": str(tentativa.get("tipo_erro") or ""),
+            "tempo_s": tempo_tentativa,
+            "fallback_utilizado": bool(tentativa.get("fallback_utilizado")),
+        })
+
     fallback_no_orquestrador = sorted({
         etapas_fallback[item.get("etapa")]
         for item in (resultado.get("metricas_llm") or [])
@@ -149,6 +199,25 @@ def _resumir_desempenho(resultado):
         and item.get("fallback_utilizado")
         and item.get("etapa") in etapas_fallback
     })
+    fallback_tentado = any(
+        tentativa["provedor_id"] == "gemini_fallback"
+        or (
+            tentativa["provedor_id"] != "gemini"
+            and tentativa["status"] not in {"ignorado", "ok"}
+        )
+        or tentativa["fallback_utilizado"]
+        for tentativa in tentativas_provedores
+    )
+    if any(tentativa["fallback_utilizado"] for tentativa in tentativas_provedores):
+        estado_fallback = "fallback concluído"
+    elif resultado.get("fallback_local_utilizado"):
+        estado_fallback = "fallback determinístico local concluído"
+    elif fallback_tentado:
+        estado_fallback = "fallback tentado, sem resposta"
+    elif any(tentativa["status"] not in {"ok", "ignorado"} for tentativa in tentativas_provedores):
+        estado_fallback = "alternativas indisponíveis ou não configuradas"
+    else:
+        estado_fallback = "fallback não necessário"
     try:
         rastreados = max(0, int(rastreados)) if rastreados is not None else None
     except (TypeError, ValueError):
@@ -156,9 +225,15 @@ def _resumir_desempenho(resultado):
     return {
         "tempo_total_s": tempo_total,
         "fallback_utilizado": bool(resultado.get("fallback_utilizado")),
+        "fallback_local_utilizado": bool(resultado.get("fallback_local_utilizado")),
+        "fallback_tentado": fallback_tentado,
+        "estado_fallback": estado_fallback,
         "fallback_no_orquestrador": fallback_no_orquestrador,
+        "tentativas_provedores": tentativas_provedores,
         "especialistas": especialistas,
         "especialistas_rastreados": rastreados,
+        "tokens_totais": (metricas_gerais.get("llm") or {}).get("tokens_totais"),
+        "tentativas_sem_tokens": (metricas_gerais.get("llm") or {}).get("tentativas_sem_contagem_tokens"),
     }
 
 
@@ -173,8 +248,19 @@ def _cartao_desempenho(dados):
         detalhes = ["Fallback externo" if item["fallback_externo"] else "Modelo alternativo" if item["fallback_modelo"] else "Gemini principal"]
         if item["provedor"] and item["fallback_externo"]:
             detalhes.append(item["provedor"])
-        if item["tentativas"]:
+        if item["tentativas"] is not None and item["tentativas"] > 0:
             detalhes.append(f"{item['tentativas']} tentativa(s)")
+        elif item["tentativas"] == 0:
+            detalhes.append("nenhuma tentativa registrada")
+        else:
+            detalhes.append("tentativas não informadas")
+        if item["telemetria_completa"]:
+            chamadas = item["chamadas_ferramentas"]
+            evidencias = item["evidencias_observadas"]
+            detalhes.append(
+                f"{chamadas if chamadas is not None else '—'} ferramenta(s) · "
+                f"{evidencias if evidencias is not None else '—'} evidência(s) observada(s)"
+            )
         linhas.append(html.Div([
             html.Div([
                 html.Span(item["nome"], className="assistant-performance-domain"),
@@ -190,18 +276,56 @@ def _cartao_desempenho(dados):
                 html.Span("Resposta concluída" if item["status"] == "ok" else "Falha"),
                 html.Span(" · ".join(detalhes)),
             ], className="assistant-performance-detail"),
+            *([html.Details([
+                html.Summary("Ver tentativas observadas"),
+                html.Ol([
+                    html.Li(
+                        f"{tentativa['provedor']}"
+                        + (f" · {tentativa['modelo']}" if tentativa["modelo"] else "")
+                        + f" · {tentativa['status']} · {_numero_segundos(tentativa['tempo_s'])} s"
+                        + (f" · {tentativa['tipo_erro']}" if tentativa.get("tipo_erro") else "")
+                        + (f" · HTTP {tentativa['status_http']}" if tentativa.get("status_http") else "")
+                    )
+                    for tentativa in item["tentativas_detalhadas"]
+                ], className="assistant-attempt-list"),
+            ], className="assistant-attempts")] if item["tentativas_detalhadas"] else (
+                [html.P(
+                    "A contagem existe, mas a cronologia detalhada não foi registrada.",
+                    className="assistant-attempts assistant-telemetry-warning",
+                )] if item["tentativas"] else [])),
+            *([html.P(
+                "Nenhuma tentativa foi registrada; não há telemetria de ferramentas ou evidências para esta etapa."
+                if item["tentativas"] == 0
+                else "Telemetria interna incompleta; chamadas e evidências podem não ter sido registradas.",
+                className="assistant-performance-note assistant-telemetry-warning",
+            )] if not item["telemetria_completa"] else []),
         ], className="assistant-performance-item"))
 
     cobertura = dados.get("especialistas_rastreados")
-    nota_cobertura = (
-        f"Telemetria interna disponível em {cobertura} de {len(especialistas)} especialistas."
-        if cobertura is not None and cobertura < len(especialistas)
-        else "Tempos indicativos desta consulta; não medem a qualidade da resposta."
-    )
+    if not especialistas:
+        nota_cobertura = (
+            "O fallback local executou a auditoria determinística; nenhum especialista de IA foi iniciado."
+            if dados.get("fallback_local_utilizado")
+            else "Nenhum especialista executado; a falha ocorreu antes de qualquer tentativa de especialista."
+        )
+    elif cobertura is None:
+        nota_cobertura = "Cobertura da telemetria interna não informada para esta consulta."
+    elif not cobertura:
+        nota_cobertura = "Nenhum especialista teve telemetria interna registrada nesta consulta."
+    elif cobertura < len(especialistas):
+        nota_cobertura = f"Telemetria interna incompleta: disponível em {cobertura} de {len(especialistas)} especialistas."
+    else:
+        nota_cobertura = "Telemetria interna registrada para todos os especialistas; isso não comprova a qualidade da resposta."
+    tokens = dados.get("tokens_totais")
+    faltam_tokens = dados.get("tentativas_sem_tokens")
+    if tokens is not None and not faltam_tokens:
+        nota_tokens = f"Tokens contabilizados: {tokens:,}. O sistema não calcula custo nesta tela.".replace(",", ".")
+    else:
+        nota_tokens = "Contagem de tokens incompleta ou indisponível; não é possível estimar custo desta consulta."
     resumo = (
         f"{_numero_segundos(dados['tempo_total_s'])} s no total · "
         f"{len(especialistas)} especialista(s) · "
-        f"{'fallback utilizado' if usou_fallback else 'sem fallback'}"
+        f"{dados.get('estado_fallback', 'estado do fallback indisponível')}"
     )
     if dados.get("fallback_no_orquestrador"):
         resumo += " no " + " e ".join(dados["fallback_no_orquestrador"])
@@ -212,6 +336,17 @@ def _cartao_desempenho(dados):
         ], className="assistant-performance-heading"),
         html.Div([
             *linhas,
+            *([html.Details([
+                html.Summary("Ver tentativas e fallback dos provedores"),
+                html.Ol([
+                    html.Li(
+                        f"{tentativa['etapa'].capitalize()} · {tentativa['provedor']}"
+                        + (f" · {tentativa['modelo']}" if tentativa["modelo"] else "")
+                        + f" · {_status_tentativa_provedor(tentativa)} · {_numero_segundos(tentativa['tempo_s'])} s"
+                    )
+                    for tentativa in dados["tentativas_provedores"]
+                ], className="assistant-attempt-list"),
+            ], className="assistant-attempts")] if dados.get("tentativas_provedores") else []),
             *([
                 html.P(
                     "Fallback aplicado no " + " e ".join(dados["fallback_no_orquestrador"]) + ".",
@@ -219,8 +354,27 @@ def _cartao_desempenho(dados):
                 ),
             ] if dados.get("fallback_no_orquestrador") else []),
             html.P(nota_cobertura, className="assistant-performance-note"),
+            html.P(nota_tokens, className="assistant-performance-note"),
         ], className="assistant-performance-body"),
     ], className="assistant-performance")
+
+
+def _status_tentativa_provedor(tentativa):
+    status = tentativa.get("status")
+    tipo_erro = tentativa.get("tipo_erro")
+    if status == "ok":
+        return "respondeu" if tentativa.get("fallback_utilizado") else "respondeu (provedor principal)"
+    if status == "ignorado":
+        return "não configurado ou desativado"
+    if tipo_erro == "TempoLimiteExcedido":
+        return "tempo limite excedido"
+    if tipo_erro == "LimiteRequisicoes":
+        return "limite de requisições"
+    if status in {"erro_configuracao", "erro_nao_recuperavel"}:
+        return "falha de configuração ou requisição"
+    if status in {"erro_recuperavel", "erro_inesperado"}:
+        return "falha recuperável" if status == "erro_recuperavel" else "falha inesperada"
+    return "estado não identificado"
 
 
 def _boas_vindas():
@@ -302,7 +456,16 @@ def layout():
                 className="assistant-transcript",
                 role="log",
                 **{"aria-live": "polite", "aria-relevant": "additions text"},
-            ), type="circle", color="#B8E90B"),
+            ), type="circle", color="#B8E90B",
+                className="assistant-transcript-loading",
+                parent_className="assistant-transcript-shell",
+                parent_style={
+                    "display": "flex",
+                    "minHeight": 0,
+                    "minWidth": 0,
+                    "overflow": "hidden",
+                },
+            ),
             html.Footer([
                 html.Div([
                     html.Label("Sua pergunta", htmlFor="assist-pergunta", className="visually-hidden"),
@@ -375,6 +538,23 @@ def conversar(_enviar, _limpar, _limpar_mobile, pergunta, historico):
         tarefas = resultado.get("agentes_acionados", [])
         respostas_por_agente = resultado.get("respostas_por_agente")
         observacoes = resultado.get("observacoes", [])
+        metricas_por_agente = {
+            item.get("dominio"): item
+            for item in (resultado.get("metricas_especialistas") or [])
+            if isinstance(item, dict) and item.get("dominio")
+        }
+        ferramentas_por_agente = {}
+        for chamada in resultado.get("metricas_ferramentas", []) or []:
+            if not isinstance(chamada, dict) or not chamada.get("dominio"):
+                continue
+            ferramenta = chamada.get("ferramenta")
+            if ferramenta:
+                ferramentas_por_agente.setdefault(chamada["dominio"], set()).add(str(ferramenta))
+        evidencias_por_agente = {}
+        for evidencia in resultado.get("evidencias", []) or []:
+            if isinstance(evidencia, dict) and evidencia.get("dominio"):
+                dominio = evidencia["dominio"]
+                evidencias_por_agente[dominio] = evidencias_por_agente.get(dominio, 0) + 1
         desempenho = _resumir_desempenho(resultado)
 
         if isinstance(respostas_por_agente, dict) and respostas_por_agente:
@@ -383,6 +563,28 @@ def conversar(_enviar, _limpar, _limpar_mobile, pergunta, historico):
                 meta = f"Especialista em {dados['foco'].lower()}" if dados else "Resposta de agente especializado"
                 if status == "parcial":
                     meta += " · consulta parcial"
+                telemetria = metricas_por_agente.get(agente) or {}
+                if telemetria.get("telemetria_interna_disponivel"):
+                    chamadas = telemetria.get("chamadas_ferramentas")
+                    evidencias = telemetria.get("evidencias_observadas")
+                    meta += (
+                        f" · {chamadas if chamadas is not None else '—'} ferramenta(s) observada(s)"
+                        f" · {evidencias if evidencias is not None else '—'} evidência(s) registrada(s)"
+                    )
+                elif telemetria:
+                    meta += " · telemetria incompleta; ferramentas e evidências podem não ter sido registradas"
+                ferramentas = sorted(ferramentas_por_agente.get(agente, ()))
+                quantidade_evidencias = evidencias_por_agente.get(agente, 0)
+                if ferramentas or quantidade_evidencias:
+                    origem = "Consultas registradas: " + (
+                        ", ".join(ferramentas) if ferramentas else "ferramenta não identificada"
+                    )
+                    origem += f" · {quantidade_evidencias} evidência(s) registrada(s)"
+                elif telemetria.get("telemetria_interna_disponivel"):
+                    origem = "Nenhuma ferramenta ou evidência registrada nesta resposta"
+                else:
+                    origem = "Origem das evidências não registrada nesta resposta"
+                meta += f" · {origem} · confirme valores, períodos e filtros nas fontes oficiais"
                 historico.append({
                     "role": "assistant",
                     "agent": agente,
@@ -400,6 +602,8 @@ def conversar(_enviar, _limpar, _limpar_mobile, pergunta, historico):
         else:
             rotulos = [AGENTES_UI.get(a, {}).get("area", a) for a in tarefas]
             meta = "Agentes consultados: " + ", ".join(rotulos) if rotulos else ""
+            if resultado.get("modo") == "fallback_deterministico_local":
+                meta = "Fallback local: auditoria determinística agregada, sem resposta gerada por IA."
             if status == "parcial":
                 meta = (meta + " · Resposta parcial; um ou mais agentes não concluíram.").strip(" ·")
             historico.append({"role": "assistant", "content": resposta, "status": status, "meta": meta})
@@ -407,7 +611,7 @@ def conversar(_enviar, _limpar, _limpar_mobile, pergunta, historico):
             historico.append({"role": "assistant", "kind": "performance", "metrics": desempenho})
     except Exception:
         status = "erro_execucao"
-        resposta = "Não consegui consultar os agentes agora. Verifique a configuração local do Gemini e tente novamente."
+        resposta = "Não consegui concluir a consulta agora. Tente novamente em instantes; se o problema continuar, verifique os provedores de IA configurados."
         historico.append({"role": "assistant", "content": resposta, "status": status, "meta": "A consulta não foi concluída."})
 
     conteudo = [
