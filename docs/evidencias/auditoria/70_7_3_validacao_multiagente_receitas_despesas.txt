@@ -1,0 +1,410 @@
+
+================================================================================
+EXPERIMENTO: 70_7_3_validacao_multiagente_receitas_despesas
+DATA: 2026-12-02T01:11:16-03:00
+DESCRICAO: Revalidacao operacional multiagente apos integracao do DeepSeek e flexibilizacao da politica de fallback externo.
+================================================================================
+
+{
+    "experimento": "70.7.3",
+    "pergunta": "Compare as receitas arrecadadas com as despesas empenhadas, liquidadas e pagas pelo município de Palmas no exercício de 2025. Apresente os valores em uma tabela, identifique as respectivas fontes e explique as limitações dessa comparação, sem caracterizar automaticamente as diferenças como superávit ou déficit fiscal.",
+    "tempo_total_s": 54.4586,
+    "resultado": {
+        "status": "ok",
+        "agentes_acionados": [
+            "receitas",
+            "despesas"
+        ],
+        "resposta": "### Receitas\n**Arrecadação total do município de Palmas no exercício de 2025**\n\n- **Valor arrecadado:** R$ 2.609.873.960,48  \n- **Período coberto:** todos os meses de 2025 (janeiro a dezembro)  \n- **Fonte dos dados:** arquivo local *receitas_recentes.csv*  \n- **Critério de apuração:** classificações de primeiro nível  \n- **Validação oficial:** pendente (os totais não estão oficialmente conciliados com demonstrativos contábeis/fiscais)  \n\n**Limitações inerentes à comparação com despesas**\n\n1. **Escopo restrito a receitas:** Este agente de finanças públicas está configurado para operar exclusivamente com dados de arrecadação municipal. As informações sobre despesas empenhadas, liquidadas e pagas não constam da base de receitas disponível pelas ferramentas Python aqui acessíveis;, portanto, não é possível gerar a comparação solicitada (receitas vs. despesas) dentro do domínio definido.\n\n2. **Ausência de base de despesas:** Caso seja necessário analisar o equilíbrio fiscal (superávit/déficit), seria necessário recorrer a fontes de despesas (ex.: sistema de compras, demonstrativos orçamentários), que estão fora do escopo deste agente.\n\n3. **Limitações dos dados de receita:**  \n   - A validade oficial dos valores ainda não foi confirmada; os totais podem sofrer ajustes após a conciliação contábil.  \n   - A base de dados cobre o intervalo 2021 – outubro 2026, mas a cobertura de cada consulta deve ser confirmada pelo retorno das ferramentas (por exemplo, meses ou órgãos específicos podem apresentar \"sem_dados\").  \n   - Os valores são apresentados com o critério das \"classificações de primeiro nível\" e não foram somados ou desagregados hierarquicamente de forma a garantir conciliação total com demonstrações oficiais.\n\n4. **Não caracterização de superávit ou déficit:** Qualquer diferença entre receitas e despesas não pode ser interpretada automaticamente como superávit ou déficit fiscal, pois tais indicadores exigem a conciliação completa de ambas as séries, o que foge ao escopo e às ferramentas disponíveis.\n\n**Em resumo:** A arrecadação total de Palmas em 2025 foi de R$ 2.609.873.960,48, conforme o arquivo *receitas_recentes.csv*. Para uma comparação com despesas (empenhadas, liquidadas e pagas), seria necessário acessar bases de dados de despesas que não estão disponíveis neste agente; a ausência desses dados impede a análise fiscal dentro do domínio de receitas públicas aqui definido.\n\n### Despesas\n## Valores das Despesas em 2025 - Município de Palmas\n\nCom base na consulta à base de despesas atuais (atual_despesas.csv), apresentam-se os valores referentes ao exercício de 2025:\n\n| Tipo de Movimentação | Valor (R$) | Fonte |\n|----------------------|------------|-------|\n| Empenhado            | 2.997.510.859,34 | atual_despesas.csv |\n| LiquidadO            | 2.534.879.998,98 | atual_despesas.csv |\n| Pago                 | 2.436.413.680,58 | atual_despesas.csv |\n\n**Total de registros:** 119.626\n\n### Fonte dos Dados\nOs valores foram extraídos da ferramenta `consultar_execucao_atual`, que utiliza exclusivamente a base **atual_despesas.csv**. Segundo a observação da ferramenta, os totais são **preliminares** e não possuem conciliação oficial de estornos, cancelamentos ou restos a pagar.\n\n### Limitações da Comparação com Receitas\n\n1. **Ausência de dados de receitas**: As ferramentas disponíveis neste ambiente consultam exclusivamente bases de despesas públicas. Não há acesso a informações sobre receitas arrecadadas (impostos, taxas, transferências constitucionais, etc.) na base de dados corrente.\n\n2. **Característica preliminar dos valores**: Os valores de empenho, liquidação e pagamento apresentados ainda não foram reconciliados com demonstrativos contábeis oficiais. Isso significa que podem existir diferenças entre os totais agregados devido a ajustes contábeis não refletidos na base atual.\n\n3. **Não caracterização automática de superávit ou déficit**: A diferença entre os valores empenhados, liquidados e pagos não deve ser interpretada automaticamente como superávit ou déficit fiscal. Esses conceitos exigem a comparação entre receitas e despesas totais, devidamente apuradas e conciliadas, o que foge ao escopo das ferramentas disponíveis.\n\n4. **Período de referência**: Os valores referem-se ao exercício de 2025 na base de despesas atuais. O exercício de 2026 encontra-se em andamento, e dados históricos podem estar sujeitos a atualizações ou correções em bases distintas.\n\n5. **Regra de diferenciação**: É importante distinguir empenho (comprometimento de recursos), liquidação (efetivação do gasto) e pagamento (saída de recursos). A ausência de conciliação de estornos, cancelamentos ou restos a pagar na base atual não significa que esses eventos tenham sido excluídos, apenas que não foram processados oficialmente.\n\n### Recomendação\n\nPara uma análise completa de superávit ou déficit fiscal, seria necessário obter:\n- Dados consolidados de receitas do município de Palmas para 2025 (fontes como Lei Orçamentária Anual, demonstrações contábeis oficiais, sistemas de arrecadação).\n- Reconciliação dos valores de despesas com as contabilidades oficiais do município.\n\nCaso o usuário possua acesso a dados de receitas ou deseje aprofundar a auditoria dos empenhos, as ferramentas `auditar_empenhos` (para base atual) ou `auditar_empenhos_historicos` (para base histórica) podem ser acionadas, desde que fornecidos os parâmetros de órgão e limite de alertas.\n\n**Observacao:** Os indicadores podem utilizar bases e criterios temporais distintos. Nao representam automaticamente resultado orcamentario ou fiscal. Valores inscritos em divida ativa nao equivalem a receitas arrecadadas ou saldos atualizados.",
+        "governanca": {
+            "cobranca_autorizada": false,
+            "revisao_humana_necessaria": true,
+            "dados_oficiais_verificados": false
+        },
+        "falhas": [],
+        "metricas_llm": [
+            {
+                "provedor": "gemini",
+                "modelo": "gemini-3.6-flash",
+                "status": "erro_recuperavel",
+                "tentativa": 1,
+                "tempo_s": 0.6087,
+                "tipo_erro": "LimiteRequisicoes",
+                "tokens_entrada": null,
+                "tokens_saida": null,
+                "institucional": false,
+                "data": "2026-12-02T01:10:22.433377-03:00",
+                "etapa": "roteamento",
+                "dominio": "orquestrador",
+                "fallback_utilizado": false
+            },
+            {
+                "provedor": "groq",
+                "modelo": "openai/gpt-oss-120b",
+                "status": "ok",
+                "tentativa": 1,
+                "tempo_s": 1.3482,
+                "tipo_erro": null,
+                "tokens_entrada": 1480,
+                "tokens_saida": 383,
+                "institucional": false,
+                "data": "2026-12-02T01:10:23.781192-03:00",
+                "etapa": "roteamento",
+                "dominio": "orquestrador",
+                "fallback_utilizado": true
+            }
+        ],
+        "metricas_ferramentas": [
+            {
+                "dominio": "receitas",
+                "ferramenta": "consultar_receitas",
+                "argumentos": {
+                    "ano": 2025
+                },
+                "status": "ok",
+                "tempo_s": 0.4981,
+                "tentativa": 3,
+                "status_tentativa": "ok",
+                "modelo": "nvidia/nemotron-3.5-lightning:free"
+            },
+            {
+                "dominio": "despesas",
+                "ferramenta": "consultar_execucao_atual",
+                "argumentos": {
+                    "ano": 2025
+                },
+                "status": "ok",
+                "tempo_s": 8.138,
+                "tentativa": 3,
+                "status_tentativa": "ok",
+                "modelo": "nvidia/nemotron-3.5-lightning:free"
+            }
+        ],
+        "evidencias": [
+            {
+                "dominio": "receitas",
+                "ferramenta": "consultar_receitas",
+                "resultado": {
+                    "status": "ok",
+                    "ano": 2025,
+                    "mes": null,
+                    "orgao": null,
+                    "codigo_orgao": null,
+                    "valor_arrecadado": 2609873960.48,
+                    "meses_encontrados": [
+                        1,
+                        2,
+                        3,
+                        4,
+                        5,
+                        6,
+                        7,
+                        8,
+                        9,
+                        10,
+                        11,
+                        12
+                    ],
+                    "fonte": "receitas_recentes.csv",
+                    "criterio": "classificacoes de primeiro nivel",
+                    "validacao_oficial": "pendente"
+                }
+            },
+            {
+                "dominio": "despesas",
+                "ferramenta": "consultar_execucao_atual",
+                "resultado": {
+                    "status": "ok",
+                    "ano": 2025,
+                    "empenhado": 2997510859.34,
+                    "liquidado": 2534879998.98,
+                    "pago": 2436413680.58,
+                    "registros": 119626,
+                    "fonte": "atual_despesas.csv",
+                    "observacao": "Totais preliminares por ano informado na base, sem conciliação de estornos, cancelamentos ou restos a pagar."
+                }
+            }
+        ],
+        "erros_telemetria": [],
+        "metricas": {
+            "versao": "1.0.0",
+            "tempo_execucao_s": 54.4563,
+            "llm": {
+                "tentativas": 2,
+                "sucessos": 1,
+                "falhas": 1,
+                "tokens_entrada": 1480,
+                "tokens_saida": 383,
+                "tokens_totais": 1863,
+                "tentativas_sem_contagem_tokens": 1,
+                "tempo_acumulado_s": 1.9569,
+                "provedores": {
+                    "groq": 1
+                },
+                "modelos": {
+                    "openai/gpt-oss-120b": 1
+                },
+                "fallbacks": 1,
+                "fallback_utilizado": true
+            },
+            "ferramentas": {
+                "execucoes": 2,
+                "chamadas_observadas": 2,
+                "sucessos": 2,
+                "falhas": 0,
+                "status_indeterminado": 0,
+                "retornos_observados": 2,
+                "tempo_acumulado_s": 8.6361,
+                "frequencias": {
+                    "consultar_receitas": 1,
+                    "consultar_execucao_atual": 1
+                }
+            },
+            "evidencias": {
+                "total": 2
+            }
+        },
+        "metricas_especialistas": [
+            {
+                "dominio": "receitas",
+                "provedor": "openrouter",
+                "modelo": "nvidia/nemotron-3.5-lightning:free",
+                "status": "ok",
+                "tokens_entrada": null,
+                "tokens_saida": null,
+                "chamadas_ferramentas": 1,
+                "telemetria_interna_disponivel": true,
+                "tentativas": [
+                    {
+                        "dominio": "receitas",
+                        "provedor": "gemini",
+                        "modelo": "gemini-3.6-flash",
+                        "tentativa": 1,
+                        "status": "erro",
+                        "tipo_erro": "LimiteRequisicoes",
+                        "erro_original": "ClientError",
+                        "tempo_s": 0.5008,
+                        "retry": false,
+                        "fallback_modelo": false,
+                        "modelo_original": "gemini-3.6-flash",
+                        "historico_restaurado": true,
+                        "motivo_sem_retry": "politica_de_excecoes",
+                        "telemetria": {
+                            "disponivel": true,
+                            "chamadas": [],
+                            "evidencias": [],
+                            "erro": null
+                        }
+                    },
+                    {
+                        "dominio": "receitas",
+                        "provedor": "groq",
+                        "modelo": "openai/gpt-oss-120b",
+                        "tentativa": 2,
+                        "status": "erro",
+                        "retry": false,
+                        "fallback_externo": true,
+                        "historico_restaurado": false,
+                        "tipo_erro": "LimiteRequisicoes",
+                        "tempo_s": 0.0593,
+                        "rodadas": 1,
+                        "telemetria": {
+                            "disponivel": true,
+                            "chamadas": [],
+                            "evidencias": [],
+                            "erro": null
+                        }
+                    },
+                    {
+                        "dominio": "receitas",
+                        "provedor": "openrouter",
+                        "modelo": "nvidia/nemotron-3.5-lightning:free",
+                        "tentativa": 3,
+                        "status": "ok",
+                        "retry": false,
+                        "fallback_externo": true,
+                        "historico_restaurado": false,
+                        "tipo_erro": null,
+                        "tempo_s": 24.19,
+                        "rodadas": 2,
+                        "telemetria": {
+                            "disponivel": true,
+                            "chamadas": [
+                                {
+                                    "dominio": "receitas",
+                                    "ferramenta": "consultar_receitas",
+                                    "argumentos": {
+                                        "ano": 2025
+                                    },
+                                    "status": "ok",
+                                    "tempo_s": 0.4981
+                                }
+                            ],
+                            "evidencias": [
+                                {
+                                    "dominio": "receitas",
+                                    "ferramenta": "consultar_receitas",
+                                    "resultado": {
+                                        "status": "ok",
+                                        "ano": 2025,
+                                        "mes": null,
+                                        "orgao": null,
+                                        "codigo_orgao": null,
+                                        "valor_arrecadado": 2609873960.48,
+                                        "meses_encontrados": [
+                                            1,
+                                            2,
+                                            3,
+                                            4,
+                                            5,
+                                            6,
+                                            7,
+                                            8,
+                                            9,
+                                            10,
+                                            11,
+                                            12
+                                        ],
+                                        "fonte": "receitas_recentes.csv",
+                                        "criterio": "classificacoes de primeiro nivel",
+                                        "validacao_oficial": "pendente"
+                                    }
+                                }
+                            ],
+                            "erro": null
+                        }
+                    }
+                ],
+                "total_tentativas": 3,
+                "retries": 2,
+                "evidencias_observadas": 1,
+                "evidencias_tentativas_falhas": [],
+                "fallback_modelo": false,
+                "modelo_original": "gemini-3.6-flash",
+                "modelo_final": "nvidia/nemotron-3.5-lightning:free",
+                "tempo_s": 24.78,
+                "fallback_externo": true
+            },
+            {
+                "dominio": "despesas",
+                "provedor": "openrouter",
+                "modelo": "nvidia/nemotron-3.5-lightning:free",
+                "status": "ok",
+                "tokens_entrada": null,
+                "tokens_saida": null,
+                "chamadas_ferramentas": 1,
+                "telemetria_interna_disponivel": true,
+                "tentativas": [
+                    {
+                        "dominio": "despesas",
+                        "provedor": "gemini",
+                        "modelo": "gemini-3.6-flash",
+                        "tentativa": 1,
+                        "status": "erro",
+                        "tipo_erro": "LimiteRequisicoes",
+                        "erro_original": "ClientError",
+                        "tempo_s": 0.4203,
+                        "retry": false,
+                        "fallback_modelo": false,
+                        "modelo_original": "gemini-3.6-flash",
+                        "historico_restaurado": true,
+                        "motivo_sem_retry": "politica_de_excecoes",
+                        "telemetria": {
+                            "disponivel": true,
+                            "chamadas": [],
+                            "evidencias": [],
+                            "erro": null
+                        }
+                    },
+                    {
+                        "dominio": "despesas",
+                        "provedor": "groq",
+                        "modelo": "openai/gpt-oss-120b",
+                        "tentativa": 2,
+                        "status": "erro",
+                        "retry": false,
+                        "fallback_externo": true,
+                        "historico_restaurado": false,
+                        "tipo_erro": "LimiteRequisicoes",
+                        "tempo_s": 0.1573,
+                        "rodadas": 1,
+                        "telemetria": {
+                            "disponivel": true,
+                            "chamadas": [],
+                            "evidencias": [],
+                            "erro": null
+                        }
+                    },
+                    {
+                        "dominio": "despesas",
+                        "provedor": "openrouter",
+                        "modelo": "nvidia/nemotron-3.5-lightning:free",
+                        "tentativa": 3,
+                        "status": "ok",
+                        "retry": false,
+                        "fallback_externo": true,
+                        "historico_restaurado": false,
+                        "tipo_erro": null,
+                        "tempo_s": 27.0014,
+                        "rodadas": 2,
+                        "telemetria": {
+                            "disponivel": true,
+                            "chamadas": [
+                                {
+                                    "dominio": "despesas",
+                                    "ferramenta": "consultar_execucao_atual",
+                                    "argumentos": {
+                                        "ano": 2025
+                                    },
+                                    "status": "ok",
+                                    "tempo_s": 8.138
+                                }
+                            ],
+                            "evidencias": [
+                                {
+                                    "dominio": "despesas",
+                                    "ferramenta": "consultar_execucao_atual",
+                                    "resultado": {
+                                        "status": "ok",
+                                        "ano": 2025,
+                                        "empenhado": 2997510859.34,
+                                        "liquidado": 2534879998.98,
+                                        "pago": 2436413680.58,
+                                        "registros": 119626,
+                                        "fonte": "atual_despesas.csv",
+                                        "observacao": "Totais preliminares por ano informado na base, sem conciliação de estornos, cancelamentos ou restos a pagar."
+                                    }
+                                }
+                            ],
+                            "erro": null
+                        }
+                    }
+                ],
+                "total_tentativas": 3,
+                "retries": 2,
+                "evidencias_observadas": 1,
+                "evidencias_tentativas_falhas": [],
+                "fallback_modelo": false,
+                "modelo_original": "gemini-3.6-flash",
+                "modelo_final": "nvidia/nemotron-3.5-lightning:free",
+                "tempo_s": 27.6013,
+                "fallback_externo": true
+            }
+        ],
+        "cobertura_telemetria": {
+            "llm_orquestrador": true,
+            "llm_especialistas": false,
+            "ferramentas_especialistas": true,
+            "evidencias_especialistas": true,
+            "tempo_especialistas": true,
+            "especialistas_rastreados": 2,
+            "especialistas_executados": 2,
+            "cobertura_integral_especialistas": true,
+            "erros_rastreamento": 0
+        },
+        "fallback_utilizado": true,
+        "tempo_execucao_s": 54.4563,
+        "modo": "consulta_especializada",
+        "dependencia_llm": true
+    }
+}

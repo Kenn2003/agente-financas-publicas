@@ -1,31 +1,18 @@
 import json
 import time
-
 from copy import deepcopy
 
-from openai import (
-    OpenAI,
-    APIConnectionError,
-    APITimeoutError,
-    APIStatusError
-)
+from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 
-from src.llm.base import (
-    ProvedorLLM,
-    SolicitacaoLLM,
-    RespostaLLM,
-    ChamadaFerramenta
-)
-
+from src.llm.base import ChamadaFerramenta, ProvedorLLM, RespostaLLM, SolicitacaoLLM
 from src.llm.config import ConfiguracaoProvedor
-
 from src.llm.exceptions import (
     ErroConfiguracao,
     ErroNaoRecuperavel,
     LimiteRequisicoes,
     ProvedorIndisponivel,
+    RespostaInvalida,
     TempoLimiteExcedido,
-    RespostaInvalida
 )
 
 
@@ -94,7 +81,7 @@ class ProvedorOpenAICompatible(ProvedorLLM):
                     f"Limite atingido em {self.nome}."
                 ) from None
 
-            if status in (401, 403, 404):
+            if status in (401, 402, 403, 404):
 
                 raise ErroConfiguracao(
                     f"Configuracao indisponivel em "

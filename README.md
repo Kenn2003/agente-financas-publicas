@@ -1,412 +1,456 @@
-# Agente Inteligente para Análise da Gestão Financeira Municipal
+# FinPalmas | Assistente Inteligente de Finanças Públicas
 
-## 1. Sobre o projeto
+**Projeto Integrador · Inteligência Tributária e Gestão Financeira Municipal · Palmas–TO**
 
-O Agente Inteligente para Análise da Gestão Financeira Municipal é um Projeto Integrador desenvolvido com o objetivo de analisar dados públicos da Prefeitura de Palmas, no Tocantins.
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white) ![Dash](https://img.shields.io/badge/Dash-Plotly-119DFF) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase-336791?logo=postgresql&logoColor=white) ![IA](https://img.shields.io/badge/IA-Multiagente-6954A8) ![Governança](https://img.shields.io/badge/Governança-Revisão_humana-238636)
 
-O projeto reúne informações relacionadas a receitas, despesas, contratos, licitações e servidores públicos, buscando organizar os dados para facilitar análises, identificar padrões e apoiar a compreensão da gestão financeira municipal.
+> Dados públicos transformados em informação consultável, rastreável e útil para compreender a gestão municipal — sem confundir demonstração acadêmica com decisão administrativa.
 
-O projeto está em desenvolvimento incremental, com documentação e entregas organizadas por sprint. Os modelos de inadimplência e recuperabilidade são demonstrações acadêmicas baseadas em rótulos sintéticos; não devem orientar ações de cobrança nem decisões sobre contribuintes.
+**Apresentação: 02 de dezembro de 2026** | **Status: protótipo acadêmico funcional, em integração e validação**
 
-## 2. Tecnologias utilizadas
+## Sumário
 
-- **Python:** linguagem principal do projeto.
-- **Pandas:** leitura, transformação e análise de dados tabulares.
-- **NumPy:** operações numéricas.
-- **PostgreSQL / Supabase:** armazenamento e gerenciamento de dados relacionais.
-- **Psycopg:** conexão entre Python e PostgreSQL.
-- **NetworkX:** manipulação e análise de grafos.
-- **Matplotlib e Plotly:** visualização de dados.
-- **Streamlit:** desenvolvimento de interfaces interativas.
-- **Scikit-learn e Joblib:** treinamento, avaliação e serialização dos modelos demonstrativos.
-- **Git e GitHub:** controle de versão e colaboração da equipe.
+- [Visão geral](#1-visão-geral)
+- [Demonstração](#2-demonstração)
+- [Arquitetura](#3-arquitetura)
+- [Especialistas e ferramentas](#4-especialistas-e-ferramentas)
+- [Fallback e confiabilidade](#5-fallback-e-confiabilidade)
+- [Dados e ETL](#6-dados-e-etl)
+- [Modelagem](#7-modelagem)
+- [Governança](#8-governança)
+- [Evolução por sprint](#9-evolução-por-sprint)
+- [Instalação e execução](#10-instalação-e-execução)
+- [Estrutura e tecnologias](#11-estrutura-e-tecnologias)
+- [Validação e evidências](#12-validação-e-evidências)
+- [Equipe](#13-equipe)
+- [Limitações e próximos passos](#14-limitações-e-próximos-passos)
 
-As dependências Python do projeto estão relacionadas em `requirements.txt`. Algumas funcionalidades também dependem de configurações e arquivos de dados locais.
+## 1. Visão geral
 
-## 3. Estrutura do projeto
+O FinPalmas integra engenharia de dados, estruturas computacionais, aprendizado de máquina, visualização interativa e IA generativa para explorar informações financeiras públicas do município de Palmas, Tocantins.
 
-A estrutura abaixo apresenta os principais diretórios e arquivos do projeto; alguns arquivos podem variar conforme a sprint e a configuração local.
+O problema central é a dificuldade de transformar bases administrativas heterogêneas em respostas compreensíveis e verificáveis. A solução combina consultas determinísticas com especialistas de domínio, em vez de delegar a apuração dos números à memória de um modelo de linguagem.
 
-```text
-agente-financas-publicas/
-├── app/                       # Interface Streamlit
-│   ├── components/            # Componentes da interface
-│   ├── pages/                 # Páginas do aplicativo
-│   └── streamlit_app.py       # Entrada da aplicação
-├── data/
-│   ├── raw/                   # Dados de origem
-│   ├── processed/             # Dados processados
-│   └── ready/                 # Bases preparadas para análise
-├── database/                  # Schema e consultas SQL
-├── docs/                      # Documentação e evidências
-│   ├── contribuicoes/
-│   ├── evidencias/
-│   ├── mapas/
-│   ├── requisitos/
-│   ├── sprint_02/
-│   └── uml/
-├── logs/                      # Registros de execução, quando gerados
-├── models/                    # Artefatos dos modelos demonstrativos
-├── notebooks/                 # Notebooks de modelagem e fairness
-├── src/
-│   ├── agents/                # Agentes e ferramentas
-│   ├── data/                  # Carregamento e preparação de dados
-│   ├── database/              # Acesso ao banco de dados
-│   ├── etl/                   # Pipeline ETL
-│   ├── governance/            # Regras de proteção e governança
-│   ├── ml/                    # Código de modelagem
-│   └── structures/            # Estruturas de dados
-├── tests/                     # Testes automatizados
-├── .env.example               # Exemplo de configuração local
-├── requirements.txt           # Dependências Python
-└── README.md
+| Objetivo | Abordagem |
+|---|---|
+| Democratizar o acesso à informação | Interface Dash e consultas em linguagem natural |
+| Reduzir erros de interpretação | Ferramentas locais, filtros explícitos e evidências |
+| Organizar dados heterogêneos | Coleta, ETL, validação e persistência relacional |
+| Demonstrar inteligência tributária | Modelagem supervisionada experimental com proxies sintéticos |
+| Preservar direitos | Governança, proteção ao IPTU Social e revisão humana |
+| Aumentar disponibilidade | Fallback entre modelos e provedores |
+
+## 2. Demonstração
+
+A interface de apresentação utiliza Dash e Plotly, sucedendo o MVP desenvolvido em Streamlit. O assistente permite consultas por domínio e perguntas que envolvem múltiplos especialistas.
+
+### Perguntas sugeridas para a apresentação
+
+| Consulta | Capacidade demonstrada |
+|---|---|
+| Qual foi a arrecadação total de Palmas em 2025? | Consulta agregada com fonte e período |
+| Como evoluíram as receitas entre 2023 e 2025? | Comparação temporal |
+| Qual foi a arrecadação de IPTU e ISS em 2024? | Agrupamento tributário |
+| Quais foram as despesas empenhadas, liquidadas e pagas em 2025? | Distinção entre estágios da despesa |
+| Compare receitas e despesas de 2025. | Roteamento multiagente |
+| Resuma as licitações e contratos de 2025. | Integração entre domínios |
+| Apresente um resumo da dívida ativa disponível. | Indicadores agregados e governança |
+| Auditoria geral 2024 | Verificações determinísticas locais |
+
+### Exemplo de referência: exercício de 2025
+
+| Indicador | Valor retornado nas validações |
+|---|---:|
+| Receita arrecadada | R$ 2.609.873.960,48 |
+| Despesa empenhada | R$ 2.997.510.859,34 |
+| Despesa liquidada | R$ 2.534.879.998,98 |
+| Despesa paga | R$ 2.436.413.680,58 |
+
+Fontes locais: `receitas_recentes.csv` e `atual_despesas.csv`. Valores sujeitos a conciliação oficial; diferenças entre indicadores não equivalem automaticamente a resultado fiscal. Consulte a evidência 70.7.3 para rastreabilidade.
+
+## 3. Arquitetura
+
+```mermaid
+flowchart TD
+    A[Portal e bases públicas] --> B[Coleta e carregamento]
+    B --> C[ETL e qualidade dos dados]
+    C --> D[CSV e bases analíticas]
+    C -. integração relacional .-> E[(PostgreSQL / Supabase)]
+    D --> F[Ferramentas determinísticas]
+    D --> M[Modelos demonstrativos]
+    M --> U[Interface Dash / Plotly]
+    U --> O[Orquestrador]
+    O --> R[Gerenciador de fallback]
+    R --> P[Modelos de linguagem]
+    O --> S[Cinco especialistas]
+    S --> R
+    S --> F
+    F --> T[Evidências e telemetria]
+    T --> O
+    O --> V[Resposta e ressalvas]
+    V --> U
+    G[Governança e revisão humana] -.-> O
+    G -.-> M
 ```
 
-### Organização dos dados
+O orquestrador identifica domínios e formula tarefas; especialistas executam ferramentas autorizadas sobre bases locais. A resposta multiagente atual é composta por agregação textual das respostas especializadas, sem uma etapa generativa adicional obrigatória de síntese. O caminho relacional e o caminho de consulta local coexistem; nem toda consulta depende de PostgreSQL.
 
-- `data/raw/`: arquivos de origem utilizados pelos fluxos de processamento.
-- `data/processed/`: arquivos produzidos pelo pipeline ETL.
-- `data/ready/`: bases preparadas para análises posteriores, incluindo arquivos Parquet disponíveis no projeto.
-- `logs/`: diretório destinado a registros e relatórios de execução, quando gerados.
-- `docs/`: documentação, relatórios e evidências das sprints.
-- `models/`: artefatos serializados usados nas demonstrações de modelagem.
-- `notebooks/`: notebooks de modelagem e análise.
-- `tests/`: testes automatizados do projeto.
+## 4. Especialistas e ferramentas
 
-A presença de um diretório não significa que todas as etapas de geração, carga ou atualização dos dados estejam automatizadas.
+O catálogo da arquitetura especializada reúne **cinco domínios e 34 ferramentas**.
 
-## 4. Fluxo de processamento dos dados
+| Domínio | Ferramentas | Escopo |
+|---|---:|---|
+| Receitas | 7 | Arrecadação, evolução, composição, órgãos e auditoria |
+| Despesas | 7 | Execução, empenhos e verificações de consistência |
+| Licitações | 7 | Resumos, modalidades, processos e auditoria |
+| Contratos | 6 | Valores originais, vigências, aditivos e auditoria |
+| Dívida ativa | 7 | Indicadores, concentração, inscrições e proteção social |
 
-O fluxo de processamento documentado para o projeto inclui as seguintes atividades:
+<details>
+<summary>Catálogo técnico completo</summary>
 
-1. Obtenção e organização dos dados públicos.
-2. Disponibilização dos arquivos de origem necessários.
-3. Leitura das bases utilizando Pandas.
-4. Transformação e padronização dos dados.
-5. Validação da qualidade das bases processadas.
-6. Geração de arquivos tratados pelo pipeline ETL.
-7. Registro de logs e informações sobre a qualidade dos dados, quando aplicável.
-8. Preparação dos dados para integração com o banco de dados e as ferramentas analíticas.
+**Receitas:** `consultar_receitas`, `evolucao_arrecadacao`, `comparar_periodos`, `buscar_orgaos`, `agrupar_receitas`, `consultar_auditoria_receitas`, `consultar_composicao_receitas`.
 
-Os arquivos Parquet disponíveis em `data/ready/` são utilizados por análises e funcionalidades que dependem dessas bases. A geração ou atualização de cada arquivo depende do fluxo correspondente e dos dados de entrada disponíveis localmente.
+**Despesas:** `consultar_execucao_atual`, `consultar_empenho_atual`, `consultar_execucao`, `consultar_execucao_empenho`, `rastrear_empenho`, `auditar_empenhos`, `auditar_empenhos_historicos`.
 
-## 5. Requisitos para execução
+**Licitações:** `consultar_licitacoes`, `resumir_licitacoes`, `comparar_modalidades`, `consultar_licitacao_por_chave`, `auditar_valores_licitacoes`, `analisar_impacto_registro`, `auditar_licitacoes`.
 
-Para executar o pipeline ETL ou a aplicação, é necessário ter:
+**Contratos:** `consultar_contratos`, `resumir_contratos`, `consultar_contrato_por_chave`, `analisar_aditivos`, `analisar_vigencias`, `auditar_contratos`.
 
-- Python instalado.
-- Git instalado para clonar o repositório.
-- Dependências do projeto instaladas.
-- Os arquivos de dados exigidos pela funcionalidade que será executada.
-- Configurações locais preenchidas quando uma funcionalidade depender de banco de dados ou serviço externo.
+**Dívida ativa:** `resumo_divida_ativa`, `divida_por_mes`, `distribuicao_faixas`, `analisar_concentracao`, `consultar_inscricoes`, `auditar_divida_ativa`, `verificar_protecao_iptu_social`.
 
-As instruções abaixo incluem comandos para Windows (PowerShell) e Linux/macOS. Execute-os na raiz do repositório.
+</details>
 
-### 5.1. Obter o projeto
+Ferramentas de auditoria identificam ocorrências para análise, não comprovam irregularidades.
 
-Caso o repositório ainda não esteja disponível no computador:
+## 5. Fallback e confiabilidade
+
+```mermaid
+flowchart TD
+    Q[Solicitação estruturada] --> A[Gemini]
+    A -->|Falha recuperável| B[Groq]
+    B -->|Falha recuperável| C[OpenRouter]
+    C -->|Falha recuperável| D[DeepSeek via endpoint compatível]
+    A -->|Resposta válida| V[Resultado]
+    B -->|Resposta válida| V
+    C -->|Resposta válida| V
+    D -->|Resposta válida| V
+    D -->|Provedores esgotados| E[Erro controlado]
+```
+
+A ordem é configurável. Na configuração ensaiada, Gemini é o primário, seguido de Groq, OpenRouter e DeepSeek. O acesso ao DeepSeek foi testado por endpoint OpenRouter, portanto não implica independência completa de infraestrutura.
+
+A recuperação contempla limites de requisição, indisponibilidade, falhas de configuração classificadas e respostas estruturadas incompatíveis. O esquema do roteamento é validado antes de aceitar sucesso. Chamadas externas de ferramentas passam por validação de argumentos, registro de execução e captura de evidências. Quando permitido, outro provedor pode reexecutar ferramentas de leitura após falha recuperável; isso não representa transferência integral do histórico nativo entre provedores.
+
+Violações de governança e falhas não recuperáveis não são tratadas como autorização para prosseguir indiscriminadamente. O objetivo é reduzir indisponibilidade e respostas sem fundamento, não prometer ausência absoluta de alucinações.
+
+## 6. Dados e ETL
+
+Fonte municipal: [Portal de Acesso à Informação de Palmas](https://acessoainformacao.palmas.to.gov.br/).
+
+| Camada | Função |
+|---|---|
+| `data/raw/` | Dados de origem |
+| `data/processed/` | Bases tratadas |
+| `data/ready/` | Dados preparados para análises |
+| `database/` | Esquema relacional e consultas SQL |
+| `logs/` | Indicadores de qualidade e registros de execução |
+
+O pipeline ETL realiza leitura, normalização de colunas, conversão de valores financeiros e datas, verificação de nulos, duplicatas e estrutura, com registro de conversões inválidas. O fluxo de persistência relacional é distinto do ETL de arquivos.
+
+Arquivos de entrada documentados em `data/raw/csv/`:
+
+| Entrada | Saída tratada |
+|---|---|
+| `historico_arrecadacao.csv` | `arrecadacao.csv` |
+| `historico_gastos_diretos.csv` | `gastos_diretos.csv` |
+| `historico_folha_pagamento.csv` | `folha_pagamento.csv` |
+| `atual_receitas.csv` | `receitas_recentes.csv` |
+
+Outros domínios utilizam suas próprias bases e procedimentos de preparação. A cobertura temporal depende da fonte e do recorte; ausência de dados não equivale a valor zero.
+
+## 7. Modelagem
+
+A Sprint 4 desenvolveu baselines e modelos demonstrativos de inadimplência e recuperabilidade com Scikit-learn. O notebook de modelagem contempla preparação de atributos, divisão cronológica, avaliação e serialização em Joblib.
+
+| Artefato | Finalidade |
+|---|---|
+| [`notebooks/sprint04_modelagem.ipynb`](notebooks/sprint04_modelagem.ipynb) | Pipeline experimental |
+| `models/baseline.joblib` | Regressão logística e árvore de decisão |
+| `models/inadimplencia.joblib` | Random Forest para alvo proxy |
+| `models/recuperabilidade.joblib` | Classificação de faixas proxy |
+
+**Limitação fundamental:** a base não contém desfechos observados suficientes de pagamento e recuperação para validar previsões reais. Os rótulos são sintéticos; métricas sobre esses rótulos demonstram o pipeline, não eficácia preditiva na realidade. Nome do contribuinte não é utilizado como feature. A divisão temporal documentada separa treino até abril de 2026, validação em maio–junho e teste posterior.
+
+## 8. Governança
+
+- Proteção ao IPTU Social e bloqueio de usos preditivos de cobrança em beneficiários protegidos, conforme as regras implementadas.
+- Revisão humana, documentação de limitações, fairness, explicabilidade e análise de impactos.
+- Não autorização automática de cobrança, sanção ou decisão sobre direitos individuais.
+- Separação entre evidências locais e validação oficial dos demonstrativos.
+- Não versionamento de chaves, senhas ou dados pessoais protegidos; revisão de logs antes de publicação.
+
+```json
+{
+  "cobranca_autorizada": false,
+  "revisao_humana_necessaria": true,
+  "dados_oficiais_verificados": false
+}
+```
+
+Esses indicadores descrevem as salvaguardas e o estado de validação da consulta, não uma certificação jurídica de conformidade. A utilização administrativa exigiria avaliação jurídica, validação externa, segurança e mecanismos de contestação.
+
+## 9. Evolução por sprint
+
+| Sprint | Foco | Entregas e escopo |
+|---|---|---|
+| 1 | Concepção | Delimitação do problema, requisitos, organização da equipe e planejamento |
+| 2 | Arquitetura de dados | Estruturas de dados, análise de complexidade, grafos, hash, heap, modelagem relacional e SQL |
+| 3 | Engenharia de dados | Coleta, ETL, validação, análise exploratória e engenharia de atributos; enriquecimento socioeconômico previsto no escopo |
+| 4 | Modelagem e MVP | Baselines, modelos proxy, avaliação temporal, serialização e primeira interface |
+| 5 | Governança e portfólio | Model Card, fairness, LGPD, explicabilidade, impactos, IPTU Social e documentação |
+| 6 | Integração e resiliência | Cinco especialistas, ferramentas de auditoria, fallback centralizado, validação de esquemas, telemetria, interface Dash e preparação da demonstração |
+
+### Sprint 1 — Fundamentos
+
+Definição do problema de inteligência tributária municipal, objetivos, requisitos e planejamento. A especificação original detalhada desta sprint não foi recuperada nesta revisão; consultar os documentos históricos em `docs/`.
+
+### Sprint 2 — Estruturas e arquitetura
+
+Planejamento da representação dos dados com DataFrames, estruturas de busca e priorização, grafos e persistência relacional. A documentação contempla análise Big-O e normalização relacional.
+
+### Sprint 3 — Dados e preparação
+
+Organização das fontes, coleta automatizada, padronização, controles de qualidade e preparação para análises posteriores. O enriquecimento territorial deve respeitar a granularidade das fontes e não produzir inferências individuais indevidas.
+
+### Sprint 4 — Pipeline de ML e MVP
+
+Construção de modelos demonstrativos, avaliação com separação temporal e primeira integração com interface. O MVP histórico em Streamlit foi sucedido pela interface Dash.
+
+### Sprint 5 — Responsabilidade, fairness e comunicação
+
+| Frente | Responsável conforme documentação atual |
+|---|---|
+| IPTU Social | Kenneth |
+| Portfólio e entrega | Karyne |
+| Model Card | Arthur |
+| Fairness | Rafael |
+| RIA, LGPD e explicabilidade | Matheus |
+
+### Sprint 6 — IA multiagente
+
+Consolidação da orquestração, ferramentas especializadas, verificações determinísticas e recuperação de falhas. Foram realizados ensaios isolados e multiagente, com registro de evidências e limitações.
+
+Documentação complementar: [`docs/`](docs/), [`docs/database_inventario.md`](docs/database_inventario.md), [`src/agents/README_agentes.md`](src/agents/README_agentes.md).
+
+## 10. Instalação e execução
+
+### Obter o projeto
 
 ```bash
 git clone https://github.com/Kenn2003/agente-financas-publicas.git
 cd agente-financas-publicas
 ```
 
-Se o projeto já estiver clonado, atualize a branch principal:
+Utilize a branch de integração indicada pela equipe para a apresentação. A disponibilidade dos recursos mais recentes depende da publicação e integração dos commits.
+
+### Ambiente Conda
 
 ```bash
-git switch main
-git pull --ff-only origin main
-```
-
-Se houver alterações locais pendentes, revise-as e guarde-as antes de atualizar a branch, para evitar conflitos ou perda de trabalho.
-
-### 5.2. Criar e ativar um ambiente virtual
-
-#### Windows — PowerShell
-
-Na raiz do projeto, execute:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-#### Linux/macOS
-
-Na raiz do projeto, execute:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-### 5.3. Instalar as dependências
-
-Com o ambiente virtual ativado, execute:
-
-```bash
-python -m pip install --upgrade pip
+conda create -n finpalmas python=3.11 -y
+conda activate finpalmas
 python -m pip install -r requirements.txt
+python -m pip check
 ```
 
-O arquivo `requirements.txt` reúne as dependências Python registradas para o projeto. Funcionalidades específicas podem exigir arquivos de dados ou configurações locais adicionais.
+### Configuração local
 
-## 6. Preparação dos arquivos de entrada
+Windows (Anaconda Prompt):
 
-O pipeline localizado em `src/etl/etl_sefin.py` espera encontrar os seguintes arquivos:
-
-| Base | Arquivo esperado |
-|---|---|
-| Arrecadação histórica | `historico_arrecadacao.csv` |
-| Gastos diretos históricos | `historico_gastos_diretos.csv` |
-| Folha de pagamento histórica | `historico_folha_pagamento.csv` |
-| Receitas recentes | `atual_receitas.csv` |
-
-Os arquivos devem estar no diretório:
-
-```text
-data/raw/csv/
+```bat
+copy .env.example .env
 ```
 
-O pipeline lê os arquivos em formato CSV, utilizando vírgula como separador e codificação UTF-8 com suporte a BOM.
+Linux/macOS:
 
-Os arquivos de origem precisam corresponder às bases esperadas pelo sistema. O nome do arquivo, a estrutura das colunas e o conteúdo devem ser compatíveis com as transformações implementadas.
+```bash
+cp .env.example .env
+```
 
-**Importante:** arquivos ausentes podem impedir o processamento de uma ou mais bases. Para obter resultados completos, disponibilize os arquivos de entrada exigidos pelo fluxo que será executado.
+Preencha as credenciais localmente e confira se o exemplo acompanha a versão utilizada. Nunca publique o `.env`.
 
-Não versione arquivos de dados pessoais, credenciais, chaves ou outros dados protegidos. Verifique as regras do projeto e a origem dos dados antes de compartilhar ou adicionar arquivos ao repositório.
+Configuração de referência da cadeia de fallback (sem segredos):
 
-## 7. Como executar o pipeline ETL
+```dotenv
+LLM_PROVIDER_ORDER=gemini,groq,openrouter,deepseek
+LLM_DEEPSEEK_ENABLED=true
+DEEPSEEK_BASE_URL=https://openrouter.ai/api/v1
+SPECIALIST_EXTERNAL_FALLBACK_ENABLED=true
+```
 
-Na raiz do repositório, com o ambiente virtual ativado, execute:
+Os modelos, chaves e demais flags devem corresponder ao `src/llm/config.py` e aos serviços contratados. Provedores indisponíveis ou sem credenciais válidas não garantem recuperação.
+
+### Preparar dados
+
+Disponibilize os CSVs exigidos pelos módulos locais e execute, quando necessário:
 
 ```bash
 python -m src.etl.etl_sefin
 ```
 
-Esse comando solicita o processamento das bases cadastradas no pipeline.
-
-Para processar somente uma base, utilize o argumento `--base`.
-
-Arrecadação:
-
-```bash
-python -m src.etl.etl_sefin --base arrecadacao
-```
-
-Gastos diretos:
-
-```bash
-python -m src.etl.etl_sefin --base gastos_diretos
-```
-
-Folha de pagamento:
-
-```bash
-python -m src.etl.etl_sefin --base folha_pagamento
-```
-
-Receitas recentes:
+Para uma base específica:
 
 ```bash
 python -m src.etl.etl_sefin --base receitas_recentes
 ```
 
-### 7.1. Resultados da execução
-
-Quando o processamento é realizado com sucesso, os arquivos CSV tratados são salvos em `data/processed/`:
-
-- `arrecadacao.csv`
-- `gastos_diretos.csv`
-- `folha_pagamento.csv`
-- `receitas_recentes.csv`
-
-Os registros de execução são gravados em `logs/`, e o relatório da execução mais recente pode ser armazenado em:
-
-```text
-logs/qualidade_ultima_execucao.json
-```
-
-O relatório registra o status das bases, os caminhos dos arquivos processados, as transformações realizadas e os indicadores de qualidade disponíveis.
-
-Se algum arquivo estiver ausente ou ocorrer um erro durante o processamento, a ocorrência será registrada. Ao final, o comando retorna um código de erro quando alguma base solicitada não é processada com sucesso.
-
-## 8. Transformações e validações
-
-As transformações estão implementadas em `src/etl/transform.py`.
-
-Entre as operações realizadas estão:
-
-- Remoção de espaços no início e no final dos nomes das colunas.
-- Remoção de colunas totalmente vazias.
-- Conversão de determinadas colunas financeiras para valores numéricos.
-- Conversão de colunas identificadas como datas.
-- Contabilização de conversões inválidas.
-
-O tratamento numérico considera a presença de vírgula decimal para interpretar valores no padrão brasileiro. Os valores que não puderem ser convertidos são contabilizados como inválidos, em vez de serem substituídos silenciosamente por valores estimados.
-
-As regras de validação estão implementadas em `src/etl/validation.py`, que verifica:
-
-- Se a base está vazia.
-- Se existem nomes de colunas duplicados.
-- A quantidade de linhas e colunas.
-- A quantidade de registros integralmente duplicados.
-- A quantidade de valores nulos por coluna.
-
-Essas verificações ajudam a identificar problemas nas bases antes de sua utilização nas análises posteriores.
-
-## 9. Banco de dados e consultas SQL
-
-Os arquivos SQL ficam no diretório `database/`.
-
-Entre os principais arquivos estão:
-
-- `schema.sql`: definição do esquema relacional.
-- `queries.sql`: consultas SQL utilizadas no projeto.
-- `bancorelacional.sql`: arquivo relacionado à implementação do banco relacional.
-- `consultas_validacao.sql`: consultas para verificar os dados armazenados.
-
-A execução do pipeline ETL descrito neste documento não realiza automaticamente a carga relacional das bases. A integração com o banco de dados depende dos scripts e procedimentos específicos da etapa de persistência.
-
-Para detalhes sobre as bases, tabelas, validações e procedimentos documentados, consulte [docs/database_inventario.md](docs/database_inventario.md).
-
-## 10. Configuração local e visão geral da arquitetura
-
-O arquivo `.env.example` apresenta um modelo de configuração local, quando aplicável. Crie sua configuração local a partir desse exemplo e preencha somente os valores necessários para o ambiente utilizado.
-
-**Não inclua no repositório o arquivo `.env`, senhas, tokens ou chaves de API.** Confira também se o `.gitignore` impede o versionamento de arquivos locais com credenciais.
-
-O fluxo conceitual do projeto é:
-
-```text
-Dados públicos municipais
-          ↓
-       CSV bruto
-          ↓
-   Carregamento e processamento
-          ↓
-       Dados tratados
-          ↓
- Banco de dados e estruturas
-          ↓
- Interface e agentes de análise
-```
-
-A execução de cada etapa depende dos arquivos de dados, das configurações e dos procedimentos correspondentes.
-
-## 11. Executar a demonstração Streamlit
-
-Com o ambiente virtual ativado e as dependências instaladas, execute na raiz do repositório:
+### Assistente pela linha de comando
 
 ```bash
-streamlit run app/streamlit_app.py
+python -m src.main
 ```
 
-O aplicativo pode depender de arquivos de dados locais e, nas funcionalidades que carregam modelos, dos artefatos disponíveis em `models/`.
+### Interface Dash
 
-A demonstração de inadimplência e recuperabilidade utiliza alvos sintéticos. Seus resultados não representam pagamentos, inadimplência ou recuperação observados e não devem orientar cobrança ou decisões sobre contribuintes.
+Execute o ponto de entrada Dash da branch integrada. Para localizar o módulo quando o caminho variar entre branches:
 
-## 12. Sprint 4 — Modelagem e MVP
+```bash
+git grep -n -E 'Dash\(|app\.run\(|app\.run_server\(' -- '*.py'
+```
 
-### Entregáveis de Arthur
+Execute o módulo identificado a partir da raiz do projeto e abra o endereço exibido pelo servidor. Confirme previamente as bases disponíveis e a configuração dos provedores.
 
-- `notebooks/sprint04_modelagem.ipynb`: notebook autocontido com limpeza, análise exploratória, criação das features e alvos de demonstração, divisão temporal, treinamento dos baselines e modelos finais, avaliação e serialização.
-- `models/baseline.joblib`: baselines de Regressão Logística e Árvore de Decisão.
-- `models/inadimplencia.joblib`: modelo Random Forest de inadimplência proxy.
-- `models/recuperabilidade.joblib`: classificador das faixas de recuperabilidade proxy.
-
-### Limitação dos rótulos
-
-O arquivo `relatorio_dívida_ativa.csv` contém valor e data de inscrição, mas não possui histórico observado de pagamento, inadimplência ou recuperação. Por isso, os rótulos usados são **proxies sintéticos**, definidos por regras explícitas e uma semente fixa.
-
-As métricas demonstram o funcionamento do pipeline; não medem desempenho real e não devem orientar cobrança de contribuintes. A coluna `Nome` é descartada e não é usada como feature.
-
-O split é cronológico: treino até 30/04/2026, validação de 01/05 a 30/06/2026 e teste após 30/06/2026. A validação cruzada para selecionar hiperparâmetros ocorre somente dentro do treino. As métricas por faixas de valor e idade também usam rótulos sintéticos.
-
-### Abrir e executar o notebook
-
-Com o ambiente virtual ativado e as dependências instaladas pelo `requirements.txt`, abra `notebooks/sprint04_modelagem.ipynb` no Jupyter ou no VS Code.
-
-Execute as células na ordem. O notebook depende do arquivo local `relatorio_dívida_ativa.csv` e grava os modelos em `models/`. A disponibilidade e o uso desse arquivo devem respeitar as regras de privacidade e segurança do projeto.
-
-### Carregar um modelo no MVP
-
-Os arquivos `.joblib` são dicionários; o estimador final fica na chave `estimator`. A interface deve preparar as mesmas features registradas no artefato, sem nome ou identificador:
+### Consulta programática
 
 ```python
-from pathlib import Path
+from src.agents.orchestrador import Orquestrador
 
-import joblib
-import numpy as np
-import pandas as pd
-
-pacote = joblib.load(Path("models") / "inadimplencia.joblib")
-data_referencia = pd.Timestamp(pacote["data_referencia"])
-
-entrada = pd.DataFrame([{
-    "log_valor_divida": np.log1p(valor_divida),
-    "idade_divida_dias": max(
-        0,
-        (data_referencia - pd.Timestamp(data_inscricao)).days,
-    ),
-}])[pacote["features"]]
-
-estimador = pacote["estimator"]
-probabilidades = estimador.predict_proba(entrada)[0]
-classes = list(estimador.classes_)
-
-if 1 not in classes:
-    raise ValueError("O modelo não contém a classe sintética positiva 1.")
-
-probabilidade_proxy = probabilidades[classes.index(1)]
+assistente = Orquestrador()
+resultado = assistente.executar(
+    'Qual foi a arrecadação total de Palmas em 2025?'
+)
+print(resultado['resposta'])
+print(resultado['status'])
+print(resultado.get('evidencias', []))
 ```
 
-`probabilidade_proxy` serve apenas para demonstração acadêmica enquanto não houver rótulos observados.
+## 11. Estrutura e tecnologias
 
+```text
+agente-financas-publicas/
+├── app/                   # Interface histórica / módulos de aplicação
+├── dash_app/              # Interface Dash na branch de integração
+├── data/                  # Dados brutos, tratados e analíticos
+├── database/              # SQL e modelagem relacional
+├── docs/                  # Relatórios, requisitos e evidências
+├── logs/                  # Registros de execução
+├── models/                # Artefatos demonstrativos
+├── notebooks/             # Análises e modelagem
+├── src/
+│   ├── agents/            # Orquestrador e especialistas
+│   ├── llm/               # Configuração, provedores e fallback
+│   ├── data/              # Carregamento e preparação
+│   ├── database/          # Acesso relacional
+│   ├── etl/               # Transformação e validação
+│   ├── governance/        # Salvaguardas
+│   ├── ml/                # Modelagem
+│   ├── structures/        # Estruturas computacionais
+│   └── main.py            # Assistente em terminal
+├── tests/                 # Testes automatizados
+├── .env.example
+├── requirements.txt
+└── README.md
+```
 
-## 13. Sprint 5 — Governança, fairness e portfólio
+Estrutura lógica; diretórios e entradas podem variar por branch. A interface histórica não deve ser confundida com o executável atual.
 
-A Sprint 5 reúne entregáveis de governança, análise de fairness, proteção ao IPTU Social, impactos e documentação.
+| Camada | Tecnologia |
+|---|---|
+| Linguagem e dados | Python, Pandas, NumPy |
+| Interface | Dash, Plotly; componentes Bootstrap quando utilizados |
+| Persistência | PostgreSQL, Supabase, Psycopg |
+| ML | Scikit-learn 1.8.0, Joblib |
+| Estruturas e gráficos | NetworkX, Matplotlib |
+| IA | Google Gen AI SDK, OpenAI SDK compatível |
+| Configuração e validação | python-dotenv, jsonschema, requests, httpx |
+| Qualidade | Pytest, Ruff, Git |
 
-- **Kenneth — IPTU Social:** regra de proteção contra a seleção de beneficiários protegidos para ações preditivas de cobrança, com testes automatizados.
-- **Karyne — Portfólio e entrega:** organização da documentação, revisão de links, atualização do README, índice do portfólio e checklist de entrega.
-- **Arthur — Model Card:** documentação da finalidade, dos dados, das métricas, das limitações, dos riscos, dos usos proibidos e dos mecanismos de contestação dos modelos da Sprint 4.
-- **Rafael — Fairness:** análise de paridade demográfica e igualdade de oportunidade, com resultados, limitações e recomendações de mitigação.
-- **Matheus — RIA:** documentação de LGPD, explicabilidade e impactos sociais.
+## 12. Validação e evidências
 
-### Documentação e evidências da Sprint 5
+Os resultados abaixo são observações de experimentos específicos, não uma estimativa estatística de confiabilidade em produção.
 
-- **Portfólio e checklist de entrega:** [Índice do portfólio](docs/README.md) · [Checklist da Sprint 5](docs/checklist_entrega.md)
-- [Model Card](docs/model_card.md)
-- [Proteção ao IPTU Social](docs/protecao_iptu_social.md)
-- [RIA — Fairness](docs/ria_fairness.md)
-- [RIA — LGPD, explicabilidade e impactos sociais](docs/ria_lgpd_explicabilidade_impactos.md)
-- [Notebook de fairness](notebooks/sprint05_fairness.ipynb)
-- [Testes do IPTU Social](tests/test_iptu_social.py)
-- [Testes de integração do IPTU Social](tests/test_integracao_iptu_social.py)
-- [Testes de fairness](tests/test_fairness.py)
-- [Evidência de explicabilidade](docs/evidencias/explicabilidade/exemplo_real_anonimizado.md)
-- [Relatório de testes do IPTU Social](docs/evidencias/relatorio_testes_iptu_social.txt)
-- [Relatório de testes de fairness](docs/evidencias/fairness/relatorio_testes.txt)
+| Experimento | Resultado registrado |
+|---|---|
+| 70.7.1 | DeepSeek isolado: consulta real de receitas com ferramenta e evidência; 9/9 critérios selecionados |
+| 70.7.2 | Continuidade após ferramenta: 12/12 critérios em simulação controlada de falha de provedor, com ferramenta local real |
+| 70.7.3 | Receitas e despesas: 16/16 critérios operacionais e numéricos, 54,46 s; sem tabela comparativa única |
+| 70.7.4 | Licitações e contratos: falha inicial de roteamento (`RespostaInvalida`) diagnosticada em 11,53 s |
+| 70.7.4B | Revalidação após ajuste de esquema; consultar registro completo antes de certificar exatidão textual |
 
-A aplicação das regras de proteção ao IPTU Social não substitui análise jurídica ou administrativa. Resultados de fairness dependem dos dados, dos atributos disponíveis e dos rótulos utilizados; limitações e interpretações estão descritas nos relatórios correspondentes.
+### Exemplo de recuperação observada — 70.7.3
 
-## 14. Documentação de sprints anteriores
+```mermaid
+flowchart LR
+    A[Gemini: limite] --> B[Groq: roteamento OK]
+    B --> C[Receitas]
+    B --> D[Despesas]
+    C --> E[Gemini e Groq: limite]
+    D --> F[Gemini e Groq: limite]
+    E --> G[OpenRouter: sucesso]
+    F --> H[OpenRouter: sucesso]
+    G --> I[Resposta com duas evidências]
+    H --> I
+```
 
-- [Sprint 2 — Arquitetura de Dados e Banco](docs/sprint_02/SPRINT2.md)
-- [Arquitetura de dados](docs/sprint_02/arquitetura-dados.md)
-- [Inventário dos dados e validação do banco](docs/database_inventario.md)
-- [Metodologia geoespacial](docs/metodologia_geoespacial.md)
-- [Requisitos](docs/requisitos/README.md)
+O diagrama indica dependências lógicas, não paralelismo de execução. Foram obtidas duas evidências, duas ferramentas bem-sucedidas e zero falhas finais. A telemetria de tokens dos especialistas externos ainda não está completa.
 
-## 15. Uso responsável e limitações
+Registros de auditoria: [`docs/evidencias/auditoria/`](docs/evidencias/auditoria/). Nomes de referência:
 
-Os dados, indicadores, modelos e documentos devem ser interpretados dentro do escopo e das limitações descritas em cada entrega.
+- `70_7_1_validacao_operacional_deepseek.txt`
+- `70_7_2_continuidade_fallback_pos_ferramenta.txt`
+- `70_7_3_validacao_multiagente_receitas_despesas.txt`
+- `70_7_4_validacao_multiagente_licitacoes_contratos.txt`
+- `70_7_4B_revalidacao_roteamento_multiagente.txt`
 
-Em particular:
+A disponibilidade desses registros no GitHub depende do commit de evidências; revise-os antes do compartilhamento.
 
-- Modelos treinados com alvos sintéticos são demonstrações acadêmicas e não previsões de resultados reais.
-- Métricas calculadas sobre alvos sintéticos não comprovam desempenho em situações reais.
-- Análises territoriais agregadas não permitem concluir características individuais de moradores ou contribuintes.
-- Nenhum score demonstrativo deve ser usado isoladamente para cobrança, concessão de benefícios ou decisões sobre pessoas.
-- A adoção administrativa de qualquer sistema depende de validação dos dados e do modelo, revisão humana, avaliação jurídica, transparência, segurança e mecanismos efetivos de contestação.
+### Verificações de código
+
+```bash
+python -m py_compile src/llm/config.py src/llm/fallback.py src/llm/providers/openai_compatible.py src/agents/orchestrador.py
+ruff check src/llm/fallback.py src/llm/providers/openai_compatible.py src/agents/orchestrador.py --select E9,F,I
+git diff --check
+```
+
+As verificações acima passaram na preparação da apresentação; isso não equivale à aprovação integral da suíte Pytest. Testes adicionais podem depender de bases e configurações específicas.
+
+## 13. Equipe
+
+Projeto desenvolvido colaborativamente no Bacharelado Interdisciplinar em Inteligência Artificial — UFT.
+
+| Integrante | Principais frentes de contribuição |
+|---|---|
+| Arthur | Modelos serializados, experimentação e Model Card |
+| Karyne | Banco relacional, interface, integração e portfólio |
+| Kenneth | Especialistas, orquestração, fallback, auditoria e IPTU Social |
+| Matheus | Coleta de dados, LGPD, explicabilidade e impactos |
+| Rafael | Pipeline de ML, avaliação e fairness |
+
+As frentes são complementares e não representam atribuição exclusiva de todas as entregas.
+
+## 14. Limitações e próximos passos
+
+- Dependência de atualização, cobertura e qualidade das bases públicas.
+- Latência e limites de APIs externas; fallback não garante disponibilidade universal.
+- Validação estrutural não assegura correção semântica do roteamento.
+- Respostas compostas podem ser redundantes, mesmo quando os valores são corretos.
+- Ausência de conciliação oficial e impossibilidade de inferir automaticamente irregularidade ou resultado fiscal.
+- Necessidade de desfechos reais antes de qualquer validação preditiva administrativa.
+- Evolução da integração Dash, testes de ponta a ponta, monitoramento e revisão da cobertura de telemetria.
+
+---
+
+**FinPalmas** — Engenharia de dados, inteligência artificial e responsabilidade pública.
+
+[Repositório do projeto](https://github.com/Kenn2003/agente-financas-publicas) · [Documentação](docs/) · [Evidências](docs/evidencias/)

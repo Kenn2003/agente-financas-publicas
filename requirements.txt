@@ -1,12 +1,28 @@
+
+# Processamento e analise de dados
 pandas
 numpy
-streamlit
-plotly
-networkx
-matplotlib
-psycopg[binary]
-requests
-google-genai
-python-dotenv
 scikit-learn==1.8.0
 joblib
+
+# Interface web e visualizacao
+dash
+dash-bootstrap-components
+plotly
+matplotlib
+networkx
+
+# Banco de dados
+psycopg[binary]
+
+# Comunicacao HTTP
+requests
+httpx
+
+# Modelos de linguagem e provedores
+google-genai
+openai
+
+# Configuracao e validacao
+python-dotenv
+jsonschema

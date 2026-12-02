@@ -1,6 +1,6 @@
 # Agentes — Evolução pós-Sprint 05
 
-Sistema de Inteligência Tributária | Sprint 06 | Versão preliminar — 28/11/2026
+Sistema de Inteligência Tributária | Sprint 06 | Versão de entrega acadêmica — 30/11/2026
 
 Este documento registra as implementações posteriores à Sprint 05, com foco nas auditorias determinísticas, integração com a interface, governança e tolerância a falhas. Não substitui o README principal.
 
@@ -11,14 +11,18 @@ flowchart TD
     UI[Interface] --> O[Orquestrador]
     UI --> A[Auditoria determinística]
     O --> R[Roteamento com fallback]
-    R --> E[Cinco especialistas Gemini]
-    E --> F[34 ferramentas nativas]
+    R --> E[Cinco especialistas]
+    E --> G[Gemini principal e alternativo]
+    E --> X[Fallback externo Groq e OpenRouter]
+    G --> F
+    X --> F
+    F[34 ferramentas]
     F --> D[Bases municipais]
     O --> A
     A --> D
 ```
 
-As auditorias podem ser consumidas diretamente pela interface, sem requisições a modelos de linguagem. Os especialistas preservam o function calling nativo do Gemini. O orquestrador concentra roteamento, classificação de exceções, contexto, telemetria e controle de tentativas.
+As auditorias podem ser consumidas diretamente pela interface, sem requisições a modelos de linguagem. Os especialistas preservam o function calling nativo do Gemini e dispõem de execução externa com conversão das declarações das ferramentas para JSON Schema. O orquestrador concentra roteamento, classificação de exceções, contexto, telemetria e controle de tentativas.
 
 ## 2. Pontos de integração
 
@@ -154,18 +158,43 @@ O comando acima segue a rota determinística, sem LLM. Consultas em linguagem na
 
 O fallback do roteamento foi aprovado; a integração conversacional completa não foi aprovada neste teste. A causa da latência excessiva não foi determinada. A telemetria baseada em histórico não garante observação integral de chamadas interrompidas.
 
-### Configuração proposta para a próxima revisão
+### Configuração de entrega — 30/11/2026
 
 ```dotenv
+LLM_PROVIDER_ORDER=gemini,groq,openrouter,deepseek
+LLM_GEMINI_ENABLED=true
+LLM_GROQ_ENABLED=true
+LLM_OPENROUTER_ENABLED=true
+LLM_DEEPSEEK_ENABLED=false
 GEMINI_MODEL=gemini-3.6-flash
 GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite
+GEMINI_MODEL_FALLBACK_ENABLED=true
+SPECIALIST_EXTERNAL_FALLBACK_ENABLED=true
 ```
 
-Os nomes acima são uma proposta de configuração; preservar a variável principal efetivamente consumida pelo projeto caso seja diferente. A variável alternativa ainda precisa ser lida pelo código. A disponibilidade dos identificadores depende da API e da conta utilizada.
+Configuração sem credenciais. As chaves devem permanecer no `.env` local, fora do Git. Groq utiliza `openai/gpt-oss-120b`; OpenRouter foi testado com `nvidia/nemotron-3.5-lightning:free`. A disponibilidade depende das contas, quotas e APIs.
 
-Fluxo pretendido: modelo Gemini principal → modelo Gemini alternativo → provedor secundário habilitado (no roteamento). A alternância de modelo deve respeitar a classificação de exceções, o orçamento de tempo e as restrições de governança. Não repetir automaticamente operações quando houver ferramentas já observadas ou telemetria insuficiente. Quotas compartilhadas podem impedir a recuperação por troca de modelo.
+O roteamento utiliza a ordem de provedores habilitados. Os especialistas utilizam Gemini, alternância de modelo quando permitida pela política de exceções e fallback externo prioritariamente para Groq, seguido de OpenRouter quando elegível. A troca não é incondicional: exige histórico restaurado, telemetria disponível e ausência de chamadas ou evidências observadas na tentativa malsucedida. No ciclo externo, a execução de ferramentas impede nova tentativa automática em outro provedor após falha. As declarações das 34 ferramentas foram convertidas para JSON Schema e os argumentos são validados antes da execução.
 
-O fallback externo dos especialistas não está implementado; depende de compatibilidade com as ferramentas nativas. O retry centralizado está integrado com `max_tentativas=1` nesta versão, portanto sem repetição efetiva no fluxo operacional dos especialistas.
+### Regressão integrada final (60A–60F)
+
+Cinco consultas reais, uma por domínio, sem simulação de falhas:
+
+| Domínio | Tempo (s) | Ferramenta | Status |
+|---|---:|---|---|
+| Receitas | 5,4507 | `consultar_receitas` | `ok` |
+| Despesas | 11,0766 | `consultar_execucao_atual` | `ok` |
+| Licitações | 4,0926 | `resumir_licitacoes` | `ok` |
+| Contratos | 4,9889 | `resumir_contratos` | `ok` |
+| Dívida ativa | 4,5033 | `resumo_divida_ativa` | `ok` |
+
+Tempo total: 30,1121 s; média: 6,0224 s. Cinco consultas concluídas, dez recuperações de falhas reais do Gemini (cinco no roteamento e cinco nos especialistas), cinco ferramentas executadas com sucesso e cinco evidências finais. A conferência manual identificou 12/12 valores monetários e 23/23 indicadores quantitativos e datas corretos em relação aos retornos das ferramentas. Não houve falhas finais nem erros de telemetria registrados. Isso não equivale a validação contábil independente ou garantia de ausência de alucinações.
+
+O benchmark 59G anterior concluiu 3/25 consultas; a regressão final concluiu 5/5. As amostras e condições são diferentes, portanto não permitem inferência causal ou estimativa de disponibilidade em produção. OpenRouter foi validado isoladamente em receitas (59G64), não em todos os domínios nem na cadeia integrada final.
+
+### Consumo pela interface
+
+A resposta de `Orquestrador.executar` disponibiliza `status`, `resposta`, `agentes_acionados`, `evidencias`, `governanca`, `falhas`, `metricas_llm`, `metricas_ferramentas`, `metricas_especialistas`, `erros_telemetria`, `fallback_utilizado` e `tempo_execucao_s`. A interface deve distinguir falha de execução de resposta bem-sucedida, preservar as ressalvas e utilizar as evidências estruturadas para conferir valores.
 
 ## 5. Governança
 
@@ -177,10 +206,12 @@ O fallback externo dos especialistas não está implementado; depende de compati
 
 ## 6. Pendências e limites da entrega
 
-- Integração da interface com os retornos determinísticos.
-- Alternância de modelos Gemini e limitação efetiva de tempo dos especialistas.
-- Consolidação da telemetria por tentativa antes de habilitar repetição operacional.
-- Fallback externo dos especialistas, condicionado à compatibilidade técnica.
-- Regressão global após as últimas alterações.
+- Integração da interface com os retornos determinísticos e estruturados ainda requer confirmação.
+- Limites de requisições do Gemini persistem; a disponibilidade futura de todos os provedores é incerta.
+- A contagem de tokens dos especialistas permanece incompleta; a telemetria não garante observação de chamadas interrompidas.
+- A regressão final cobre cinco consultas, não todas as combinações das 34 ferramentas.
+- A resposta de despesas afirmou incorretamente que o exercício de 2025 estava em andamento. Nos cinco domínios houve afirmações textuais não integralmente sustentadas pelas evidências. Não foram identificadas alucinações monetárias na amostra.
+- A validação contábil, documental e jurídica independente permanece pendente.
+- OpenRouter possui validação isolada em receitas; DeepSeek está desabilitado.
 
-A versão preliminar destina-se à integração acadêmica, não à operação tributária em produção. As evidências experimentais anteriores não constituem certificação da versão atual.
+A versão destina-se à integração e demonstração acadêmica, não à operação tributária em produção. O fallback melhora a tolerância a falhas, mas não garante a veracidade de toda resposta gerada. As evidências experimentais não constituem certificação do sistema.

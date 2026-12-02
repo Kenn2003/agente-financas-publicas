@@ -231,11 +231,38 @@ class GerenciadorFallback:
                         deepcopy(solicitacao)
                     )
 
-                    if not resposta.valida:
+                    # Valida respostas estruturadas antes
+                    # de encerrar a cadeia de fallback.
+                    if (
+                        solicitacao.resposta_json
+                        and solicitacao.esquema_resposta
+                    ):
 
-                        raise RespostaInvalida(
-                            "Resposta sem conteudo valido."
+                        try:
+
+                            conteudo = json.loads(
+                                resposta.texto
+                            )
+
+                        except (
+                            json.JSONDecodeError,
+                            TypeError
+                        ):
+
+                            raise RespostaInvalida(
+                                "JSON de resposta invalido."
+                            ) from None
+
+                        validador = Draft202012Validator(
+                            solicitacao.esquema_resposta
                         )
+
+                        if not validador.is_valid(conteudo):
+
+                            raise RespostaInvalida(
+                                "Resposta incompativel "
+                                "com o esquema solicitado."
+                            )
 
                     self._registrar(
                         provedor,
@@ -323,7 +350,8 @@ class GerenciadorFallback:
                         erro,
                         (
                             LimiteRequisicoes,
-                            TempoLimiteExcedido
+                            TempoLimiteExcedido,
+                            RespostaInvalida
                         )
                     ):
 
@@ -406,8 +434,6 @@ class GerenciadorFallback:
                 or not registro.get("historico_restaurado")
                 or not telemetria.get("disponivel")
                 or telemetria.get("erro")
-                or telemetria.get("chamadas")
-                or telemetria.get("evidencias")
             ):
                 return False
 
@@ -421,7 +447,8 @@ class GerenciadorFallback:
         max_rodadas: int = 4,
         provedores_permitidos: tuple[str, ...] = (
             "groq",
-            "openrouter"
+            "openrouter",
+            "deepseek"
         )
     ) -> tuple[str, list[dict]]:
         """
@@ -538,7 +565,6 @@ class GerenciadorFallback:
             tentativas.append(registro)
 
             chamadas_executadas = set()
-            ferramenta_iniciada = False
 
             try:
 
@@ -657,8 +683,6 @@ class GerenciadorFallback:
                         nome = chamada.nome
                         argumentos = chamada.argumentos
 
-                        ferramenta_iniciada = True
-
                         evento = {
                             "dominio": dominio,
                             "ferramenta": nome,
@@ -714,20 +738,29 @@ class GerenciadorFallback:
                 registro["status"] = "erro"
                 registro["tipo_erro"] = type(erro).__name__
 
-                # Nao repetir ferramentas ja iniciadas.
-                # Nao contornar bloqueios de governanca.
-                if (
-                    ferramenta_iniciada
-                    or not isinstance(
-                        erro,
-                        (ErroRecuperavel, ErroConfiguracao)
-                    )
+                # Preserva bloqueios de governanca.
+                if isinstance(erro, ViolacaoGovernanca):
+                    erro.tentativas = tentativas
+                    raise
+
+                # Nao contorna falhas nao recuperaveis.
+                if not isinstance(
+                    erro,
+                    (ErroRecuperavel, ErroConfiguracao)
                 ):
                     erro.tentativas = tentativas
                     raise
 
-                # Falha anterior a execucao de ferramentas:
-                # permite avancar para o proximo provedor.
+                # Nao repete ferramentas cuja execucao falhou.
+                if any(
+                    chamada.get("status") != "ok"
+                    for chamada in telemetria["chamadas"]
+                ):
+                    erro.tentativas = tentativas
+                    raise
+
+                # Permite recuperar consultas de leitura
+                # mesmo apos ferramentas bem-sucedidas.
                 continue
 
             finally:

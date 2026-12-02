@@ -1,0 +1,151 @@
+
+================================================================================
+EXPERIMENTO: 70_7_2_continuidade_fallback_pos_ferramenta
+DATA: 2026-12-02T01:09:28-03:00
+DESCRICAO: Validacao deterministica da recuperacao entre provedores externos apos execucao bem-sucedida de ferramenta.
+================================================================================
+
+{
+    "experimento": "70.7.2",
+    "modo": "simulacao_deterministica",
+    "chamadas_llm_reais": 0,
+    "status": "ok",
+    "resposta": "A receita arrecadada em 2025 foi de R$ 2.609.873.960,48, conforme a base receitas_recentes.csv. Validacao oficial pendente.",
+    "tentativas": [
+        {
+            "dominio": "receitas",
+            "provedor": "groq",
+            "modelo": "openai/gpt-oss-120b",
+            "tentativa": 1,
+            "status": "erro",
+            "retry": false,
+            "fallback_externo": true,
+            "historico_restaurado": false,
+            "tipo_erro": "LimiteRequisicoes",
+            "tempo_s": 0.4906,
+            "rodadas": 2,
+            "telemetria": {
+                "disponivel": true,
+                "chamadas": [
+                    {
+                        "dominio": "receitas",
+                        "ferramenta": "consultar_receitas",
+                        "argumentos": {
+                            "ano": 2025
+                        },
+                        "status": "ok",
+                        "tempo_s": 0.4888
+                    }
+                ],
+                "evidencias": [
+                    {
+                        "dominio": "receitas",
+                        "ferramenta": "consultar_receitas",
+                        "resultado": {
+                            "status": "ok",
+                            "ano": 2025,
+                            "mes": null,
+                            "orgao": null,
+                            "codigo_orgao": null,
+                            "valor_arrecadado": 2609873960.48,
+                            "meses_encontrados": [
+                                1,
+                                2,
+                                3,
+                                4,
+                                5,
+                                6,
+                                7,
+                                8,
+                                9,
+                                10,
+                                11,
+                                12
+                            ],
+                            "fonte": "receitas_recentes.csv",
+                            "criterio": "classificacoes de primeiro nivel",
+                            "validacao_oficial": "pendente"
+                        }
+                    }
+                ],
+                "erro": null
+            }
+        },
+        {
+            "dominio": "receitas",
+            "provedor": "openrouter",
+            "modelo": "nvidia/nemotron-3.5-lightning:free",
+            "tentativa": 2,
+            "status": "ok",
+            "retry": false,
+            "fallback_externo": true,
+            "historico_restaurado": false,
+            "tipo_erro": null,
+            "tempo_s": 0.5096,
+            "rodadas": 2,
+            "telemetria": {
+                "disponivel": true,
+                "chamadas": [
+                    {
+                        "dominio": "receitas",
+                        "ferramenta": "consultar_receitas",
+                        "argumentos": {
+                            "ano": 2025
+                        },
+                        "status": "ok",
+                        "tempo_s": 0.5079
+                    }
+                ],
+                "evidencias": [
+                    {
+                        "dominio": "receitas",
+                        "ferramenta": "consultar_receitas",
+                        "resultado": {
+                            "status": "ok",
+                            "ano": 2025,
+                            "mes": null,
+                            "orgao": null,
+                            "codigo_orgao": null,
+                            "valor_arrecadado": 2609873960.48,
+                            "meses_encontrados": [
+                                1,
+                                2,
+                                3,
+                                4,
+                                5,
+                                6,
+                                7,
+                                8,
+                                9,
+                                10,
+                                11,
+                                12
+                            ],
+                            "fonte": "receitas_recentes.csv",
+                            "criterio": "classificacoes de primeiro nivel",
+                            "validacao_oficial": "pendente"
+                        }
+                    }
+                ],
+                "erro": null
+            }
+        }
+    ],
+    "criterios": {
+        "duas_tentativas": true,
+        "groq_executado": true,
+        "groq_falhou": true,
+        "erro_recuperavel": true,
+        "ferramenta_groq_executada": true,
+        "openrouter_executado": true,
+        "openrouter_recuperou": true,
+        "evidencias_preservadas": true,
+        "resultados_consistentes": true,
+        "duas_rodadas_groq": true,
+        "duas_rodadas_openrouter": true,
+        "valor_esperado": true
+    },
+    "aprovados": 12,
+    "total_criterios": 12,
+    "tempo_execucao_s": 1.0771
+}

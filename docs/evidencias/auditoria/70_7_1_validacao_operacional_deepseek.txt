@@ -1,0 +1,77 @@
+
+================================================================================
+EXPERIMENTO: 70_7_1_validacao_operacional_deepseek
+DATA: 2026-12-02T01:07:37-03:00
+DESCRICAO: Validacao isolada do DeepSeek apos correcao da URL base e ampliacao do fallback externo.
+================================================================================
+
+{
+    "experimento": "70.7.1",
+    "dominio": "receitas",
+    "pergunta": "Qual foi o valor total arrecadado pelo município de Palmas em 2025? Informe a fonte e as limitações dos dados.",
+    "provedor_forcado": "deepseek",
+    "status": "ok",
+    "resposta": "## Arrecadação total do município de Palmas – 2025\n\n**Valor total arrecadado: R$ 2.609.873.960,48**\n\n| Item | Informação |\n|---|---|\n| Exercício | 2025 |\n| Órgão | Todos (consulta geral, sem filtro de órgão) |\n| Meses com registros | 1 a 12 (janeiro a dezembro) |\n| Critério de totalização | Classificações de primeiro nível |\n| Fonte | Arquivo local `receitas_recentes.csv` |\n\n### Limitações dos dados\n\n- **Validação oficial pendente:** o retorno da ferramenta indica `validacao_oficial: \"pendente\"`. Os totais **não estão oficialmente conciliados** com demonstrativos contábeis ou fiscais.\n- **Critério de agregação:** o valor corresponde ao critério de \"classificações de primeiro nível\" adotado pela ferramenta, que evita a soma de categorias hierárquicas sobrepostas (pais e filhos). Não se trata de soma de todos os registros individualmente.\n- **Fonte local:** os dados provêm do arquivo `receitas_recentes.csv`; não houve acesso direto à API ou ao sistema municipal de arrecadação.\n- **Cobertura:** a ferramenta retornou registros para os 12 meses de 2025, mas a cobertura efetiva de cada mês deve ser confirmada em consultas específicas (a presença de um mês na lista não garante que todos os lançamentos do período estejam consolidados).\n- **Natureza do valor:** trata-se de arrecadação **nominal**, sem qualquer correção inflacionária.\n\nCaso deseje, posso detalhar a **série mensal de 2025**, comparar com outros exercícios (ex.: 2024) ou verificar a composição por categoria econômica/origem.",
+    "tentativas": [
+        {
+            "dominio": "receitas",
+            "provedor": "deepseek",
+            "modelo": "deepseek/deepseek-v4.1-flash",
+            "tentativa": 1,
+            "status": "ok",
+            "retry": false,
+            "fallback_externo": true,
+            "historico_restaurado": false,
+            "tipo_erro": null,
+            "tempo_s": 6.9705,
+            "rodadas": 2,
+            "telemetria": {
+                "disponivel": true,
+                "chamadas": [
+                    {
+                        "dominio": "receitas",
+                        "ferramenta": "consultar_receitas",
+                        "argumentos": {
+                            "ano": 2025
+                        },
+                        "status": "ok",
+                        "tempo_s": 0.5298
+                    }
+                ],
+                "evidencias": [
+                    {
+                        "dominio": "receitas",
+                        "ferramenta": "consultar_receitas",
+                        "resultado": {
+                            "status": "ok",
+                            "ano": 2025,
+                            "mes": null,
+                            "orgao": null,
+                            "codigo_orgao": null,
+                            "valor_arrecadado": 2609873960.48,
+                            "meses_encontrados": [
+                                1,
+                                2,
+                                3,
+                                4,
+                                5,
+                                6,
+                                7,
+                                8,
+                                9,
+                                10,
+                                11,
+                                12
+                            ],
+                            "fonte": "receitas_recentes.csv",
+                            "criterio": "classificacoes de primeiro nivel",
+                            "validacao_oficial": "pendente"
+                        }
+                    }
+                ],
+                "erro": null
+            }
+        }
+    ],
+    "tempo_execucao_s": 7.3286
+}
