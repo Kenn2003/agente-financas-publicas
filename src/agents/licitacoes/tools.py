@@ -136,7 +136,9 @@ def comparar_modalidades(ano: int) -> dict:
     resumo = (
         df.groupby("modalidade", dropna=False)
         .agg(
-            quantidade=("chave", "count"),
+            # Conte cada linha, inclusive registros sem chave preenchida;
+            # a consulta de resumo anual também conta as linhas da base.
+            quantidade=("chave", "size"),
             valor_estimado=(
                 "valor_estimado",
                 lambda s: s.sum(min_count=1)
@@ -177,6 +179,7 @@ def comparar_modalidades(ano: int) -> dict:
     return {
         "status": "ok",
         "ano": ano,
+        "total_licitacoes": int(len(df)),
         "modalidades": modalidades,
         "fonte": "atual_licitacoes.csv",
     }

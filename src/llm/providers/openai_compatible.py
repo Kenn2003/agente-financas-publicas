@@ -1,5 +1,8 @@
 import json
+import logging
+import re
 import time
+import traceback
 
 from copy import deepcopy
 
@@ -41,6 +44,7 @@ class ProvedorOpenAICompatible(ProvedorLLM):
         self.modelo = config.modelo
 
         self._cliente = None
+        self.timeout_execucao = None
 
     def disponivel(self) -> bool:
 
@@ -88,35 +92,72 @@ class ProvedorOpenAICompatible(ProvedorLLM):
 
             status = erro.status_code
 
+            def erro_com_status(excecao):
+                excecao.status_code = status
+                return excecao
+
             if status == 429:
 
-                raise LimiteRequisicoes(
+                limite = LimiteRequisicoes(
                     f"Limite atingido em {self.nome}."
-                ) from None
+                )
+                headers = getattr(
+                    getattr(erro, "response", None), "headers", {}
+                )
+                espera = None
+                for nome_cabecalho in (
+                    "retry-after",
+                    "x-ratelimit-reset-tokens",
+                    "x-ratelimit-reset-requests",
+                ):
+                    valor = headers.get(nome_cabecalho) if headers else None
+                    if valor:
+                        try:
+                            espera = float(str(valor).lower().removesuffix("s"))
+                            break
+                        except ValueError:
+                            pass
+                if espera is None:
+                    corpo = getattr(erro, "body", None)
+                    mensagem = ""
+                    if isinstance(corpo, dict):
+                        detalhe = corpo.get("error", {})
+                        if isinstance(detalhe, dict):
+                            mensagem = str(detalhe.get("message", ""))
+                    encontrado = re.search(
+                        r"try again in\s+([0-9]+(?:\.[0-9]+)?)\s*s",
+                        mensagem,
+                        re.IGNORECASE,
+                    )
+                    if encontrado:
+                        espera = float(encontrado.group(1))
+                if espera is not None and espera >= 0:
+                    limite.retry_after = espera
+                raise erro_com_status(limite) from None
 
-            if status in (401, 403, 404):
+            if status in (401, 402, 403, 404):
 
-                raise ErroConfiguracao(
+                raise erro_com_status(ErroConfiguracao(
                     f"Configuracao indisponivel em "
                     f"{self.nome}: HTTP {status}."
-                ) from None
+                )) from None
 
             if status == 408:
 
-                raise TempoLimiteExcedido(
+                raise erro_com_status(TempoLimiteExcedido(
                     f"Timeout em {self.nome}."
-                ) from None
+                )) from None
 
             if status >= 500:
 
-                raise ProvedorIndisponivel(
+                raise erro_com_status(ProvedorIndisponivel(
                     f"Falha em {self.nome}: HTTP {status}."
-                ) from None
+                )) from None
 
-            raise ErroNaoRecuperavel(
+            raise erro_com_status(ErroNaoRecuperavel(
                 f"Requisicao rejeitada por {self.nome}: "
                 f"HTTP {status}."
-            ) from None
+            )) from None
 
         raise ErroNaoRecuperavel(
             f"Erro inesperado em {self.nome}: "
@@ -137,9 +178,16 @@ class ProvedorOpenAICompatible(ProvedorLLM):
             "messages": deepcopy(
                 solicitacao.mensagens
             ),
-            "temperature": solicitacao.temperatura,
-            "max_tokens": solicitacao.max_tokens
+            "temperature": solicitacao.temperatura
         }
+
+        # A API Groq segue a interface OpenAI, mas os modelos GPT-OSS
+        # exigem formato de raciocinio parsed/hidden quando usam tools.
+        # Tambem adotamos o nome atual do limite de saida nessa API.
+        if self.nome == "groq":
+            parametros["max_completion_tokens"] = solicitacao.max_tokens
+        else:
+            parametros["max_tokens"] = solicitacao.max_tokens
 
         if solicitacao.ferramentas:
 
@@ -148,6 +196,11 @@ class ProvedorOpenAICompatible(ProvedorLLM):
             )
 
             parametros["tool_choice"] = "auto"
+
+        if self.nome == "groq" and "gpt-oss" in self.modelo.lower():
+            # GPT-OSS no Groq usa include_reasoning. O argumento
+            # nao padrao precisa ir em extra_body no SDK OpenAI.
+            parametros["extra_body"] = {"include_reasoning": False}
 
         if solicitacao.resposta_json:
 
@@ -161,6 +214,9 @@ class ProvedorOpenAICompatible(ProvedorLLM):
             parametros["response_format"] = {
                 "type": "json_object"
             }
+
+        if self.timeout_execucao is not None:
+            parametros["timeout"] = self.timeout_execucao
             
         if self.nome == "deepseek":
 
@@ -180,7 +236,19 @@ class ProvedorOpenAICompatible(ProvedorLLM):
             
 
         except Exception as erro:
-
+            pilha = "".join(traceback.format_tb(erro.__traceback__))
+            status = getattr(erro, "status_code", None)
+            detalhe = str(erro)
+            if self.config.api_key:
+                detalhe = detalhe.replace(self.config.api_key, "[REDACTED]")
+            logging.getLogger(__name__).error(
+                "Falha no provedor %s: tipo=%s status_http=%s detalhe=%s\n%s",
+                self.nome,
+                type(erro).__name__,
+                status,
+                detalhe[:400],
+                pilha,
+            )
             self._tratar_erro(erro)
 
         if not resposta.choices:

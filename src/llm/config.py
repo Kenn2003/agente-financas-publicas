@@ -52,6 +52,14 @@ class ConfiguracaoLLM:
 
     espera_inicial: float = 1.0
 
+    gemini_fallback_enabled: bool = True
+
+    gemini_fallback_model: str = "gemini-3.5-flash"
+
+    groq_fallback_enabled: bool = True
+
+    groq_fallback_model: str = "openai/gpt-oss-20b"
+
 
 def _booleano(nome, padrao=False):
 
@@ -210,11 +218,41 @@ def carregar_configuracao() -> ConfiguracaoLLM:
         )
     }
 
+    modelo_gemini_alternativo = os.getenv(
+        "GEMINI_FALLBACK_MODEL",
+        "gemini-3.5-flash",
+    ).strip()
+    fallback_gemini_habilitado = _booleano(
+        "GEMINI_MODEL_FALLBACK_ENABLED",
+        True,
+    )
+    if fallback_gemini_habilitado and not modelo_gemini_alternativo:
+        raise ErroConfiguracao(
+            "Modelo alternativo do Gemini nao informado."
+        )
+
+    modelo_groq_alternativo = os.getenv(
+        "GROQ_FALLBACK_MODEL",
+        "openai/gpt-oss-20b",
+    ).strip()
+    fallback_groq_habilitado = _booleano(
+        "GROQ_MODEL_FALLBACK_ENABLED",
+        True,
+    )
+    if fallback_groq_habilitado and not modelo_groq_alternativo:
+        raise ErroConfiguracao(
+            "Modelo alternativo do Groq nao informado."
+        )
+
     return ConfiguracaoLLM(
         provedores=tuple(
             configuracoes[nome]
             for nome in ordem
         ),
         max_retries=max_retries,
-        espera_inicial=espera_inicial
+        espera_inicial=espera_inicial,
+        gemini_fallback_enabled=fallback_gemini_habilitado,
+        gemini_fallback_model=modelo_gemini_alternativo,
+        groq_fallback_enabled=fallback_groq_habilitado,
+        groq_fallback_model=modelo_groq_alternativo,
     )

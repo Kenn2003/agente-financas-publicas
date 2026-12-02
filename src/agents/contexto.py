@@ -205,7 +205,7 @@ class ContextoOrquestrador:
 
         for interacao in historico:
 
-            if interacao["status"] != "ok":
+            if interacao["status"] not in {"ok", "parcial"}:
                 continue
 
             mensagens.extend([

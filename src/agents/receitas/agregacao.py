@@ -28,7 +28,6 @@ COLUNAS = [
     "orgao_nome",
     "codigo",
     "codigo_original",
-    "descricao",
     "valor_arrecado_mes"
 ]
 
@@ -65,11 +64,25 @@ def agregar_receitas(
             "Nivel deve ser 1 ou 2."
         )
 
-    dados = (
-        carregar_base_agregacao()
-        if df is None
-        else df[COLUNAS].copy()
-    )
+    if df is None:
+        dados = carregar_base_agregacao()
+    else:
+        colunas_df = COLUNAS + (
+            ["descricao"] if "descricao" in df.columns else []
+        )
+        dados = df[colunas_df].copy()
+
+    # A base agregada publicada não contém a coluna ``descricao``.
+    # Preserve rótulos fornecidos por bases antigas/testes; quando ausentes,
+    # derive um rótulo seguro da categoria de primeiro nível.
+    if "descricao" not in dados.columns:
+        dados["descricao"] = (
+            dados["codigo_original"]
+            .astype("string")
+            .str.strip()
+            .map(CATEGORIAS)
+            .fillna("Classificação de receita")
+        )
 
     dados["codigo_original"] = (
         dados["codigo_original"]

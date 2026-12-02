@@ -1,5 +1,6 @@
 """Aplicação local FinPalmas: navegação, acesso demonstrativo e páginas analíticas."""
 from pathlib import Path
+import re
 import socket
 import unicodedata
 
@@ -19,6 +20,49 @@ app = Dash(
     title="FinPalmas · Inteligência Pública",
     update_title="FinPalmas · carregando",
 )
+
+# A mesma marca usada no atalho do navegador também aparece na aba.
+app.index_string = app.index_string.replace(
+    "<head>",
+    '<head>\n    <link rel="icon" type="image/x-icon" href="/assets/favicon.ico">',
+)
+
+# Exporta o Flask server para Gunicorn/Railway.
+server = app.server
+
+
+def _servir_chunks_dash_fingerprinted():
+    """Aceita os IDs de chunk Webpack usados pelo carregador assíncrono do Dash."""
+    for regra in server.url_map.iter_rules():
+        if regra.rule != (
+            "/_dash-component-suites/<string:package_name>/"
+            "<path:fingerprinted_path>"
+        ):
+            continue
+
+        endpoint = regra.endpoint
+        view_original = server.view_functions[endpoint]
+
+        def servir_componente_fingerprinted(
+            package_name,
+            fingerprinted_path,
+            _view=view_original,
+        ):
+            caminho_componente = re.sub(
+                r"(^|/)\d+\.(?=[^/]+$)",
+                r"\1",
+                fingerprinted_path,
+            )
+            return _view(
+                package_name=package_name,
+                fingerprinted_path=caminho_componente,
+            )
+
+        server.view_functions[endpoint] = servir_componente_fingerprinted
+        return
+
+
+_servir_chunks_dash_fingerprinted()
 
 _RAIZ_PROJETO = Path(__file__).resolve().parents[1]
 _MAPAS_DIR = _RAIZ_PROJETO / "docs" / "mapas"
@@ -168,13 +212,6 @@ def layout():
                         className="intro-video",
                         **{"aria-label": "Animação de abertura do FinPalmas"},
                     ),
-                    html.Button(
-                        "Pular abertura e ir para o acesso",
-                        id="access-skip-intro",
-                        n_clicks=0,
-                        type="button",
-                        className="intro-skip",
-                    ),
                 ],
                 id="access-intro",
                 className="access-intro",
@@ -188,7 +225,13 @@ def layout():
                             html.H1("Acesso ao sistema"),
                             html.P("Entre para visualizar os indicadores e análises de Palmas."),
                             html.P(
-                                [html.Strong("Acesso demonstrativo"), html.Br(), html.Code("Usuário: admin · Senha: 12345")],
+                                [
+                                    html.Strong("Acesso público de demonstração"),
+                                    html.Br(),
+                                    html.Code("Usuário: admin · Senha: BIINAR"),
+                                    html.Br(),
+                                    html.Span("Credencial pública para apresentação; não use como senha pessoal."),
+                                ],
                                 className="login-demo-hint",
                             ),
                             html.Label("Usuário", htmlFor="login-user"),
@@ -197,6 +240,22 @@ def layout():
                             dcc.Input(id="login-password", type="password", placeholder="Digite sua senha", autoComplete="current-password", className="login-input"),
                             html.Div(id="login-notice", className="login-notice", role="status", **{"aria-live": "polite"}),
                             html.Button("Entrar", id="login-submit", n_clicks=0, type="button", className="login-submit"),
+                            html.Div([
+                                html.Details([
+                                    html.Summary("Criar perfil demonstrativo"),
+                                    html.P("Simulação local: nenhum perfil será salvo. Use apenas um apelido fictício."),
+                                    dcc.Input(id="demo-profile-name", type="text", maxLength=40, placeholder="Apelido fictício", autoComplete="off", className="login-input"),
+                                    html.Button("Simular cadastro", id="demo-register", n_clicks=0, type="button", className="login-secondary-action"),
+                                    html.Div(id="demo-register-feedback", className="login-flow-feedback", role="status", **{"aria-live": "polite"}),
+                                ], className="login-demo-flow"),
+                                html.Details([
+                                    html.Summary("Recuperar senha"),
+                                    html.P("A recuperação é fictícia: não enviamos mensagens nem alteramos credenciais."),
+                                    dcc.Input(id="demo-recovery-email", type="email", maxLength=120, placeholder="E-mail somente para a simulação", autoComplete="off", className="login-input"),
+                                    html.Button("Simular recuperação", id="demo-recovery", n_clicks=0, type="button", className="login-secondary-action"),
+                                    html.Div(id="demo-recovery-feedback", className="login-flow-feedback", role="status", **{"aria-live": "polite"}),
+                                ], className="login-demo-flow"),
+                            ], className="login-demo-flows"),
                         ],
                         className="login-card",
                     ),
@@ -320,7 +379,6 @@ def buscar_pagina(termo):
     Output("intro-transition-timeout", "disabled"),
     Output("guide-state", "data", allow_duplicate=True),
     Input("intro-timeout", "n_intervals"),
-    Input("access-skip-intro", "n_clicks"),
     Input("intro-transition-timeout", "n_intervals"),
     Input("login-submit", "n_clicks"),
     Input("login-password", "n_submit"),
@@ -331,10 +389,8 @@ def buscar_pagina(termo):
     State("guide-completed", "data"),
     prevent_initial_call=True,
 )
-def controlar_acesso(_timer, _pular_abertura, _transicao, _entrar, _enter, _sair, stage, usuario, senha, guia_concluido):
+def controlar_acesso(_timer, _transicao, _entrar, _enter, _sair, stage, usuario, senha, guia_concluido):
     acionado = ctx.triggered_id
-    if acionado == "access-skip-intro" and stage == "intro":
-        return "login", "", "login-notice", no_update, no_update, True, no_update
     if acionado == "intro-timeout" and stage == "intro":
         return "transition", "", "login-notice", no_update, no_update, False, no_update
     if acionado == "intro-transition-timeout" and stage == "transition":
@@ -342,9 +398,10 @@ def controlar_acesso(_timer, _pular_abertura, _transicao, _entrar, _enter, _sair
     if acionado == "access-logout":
         return "login", "", "login-notice", "", "", True, {"active": False, "index": 0, "mode": "all"}
     if acionado in {"login-submit", "login-password"}:
-        if usuario == "admin" and senha == "12345":
-            estado_guia = no_update if guia_concluido else {"active": True, "index": 0, "mode": "all"}
-            return "app", "", "login-notice", usuario, "", True, estado_guia
+        if usuario == "admin" and senha == "BIINAR":
+            # A entrada abre o painel sem sobrepor o conteúdo. O guia permanece
+            # disponível sob demanda pelos botões “Guia” e “?” da interface.
+            return "app", "", "login-notice", usuario, "", True, no_update
         return "login", "Usuário ou senha incorretos.", "login-notice login-notice-error", no_update, "", True, no_update
     return (no_update,) * 7
 
@@ -375,6 +432,30 @@ app.clientside_callback(
     Input("motion-preference-check", "n_intervals"),
 )
 
+app.clientside_callback(
+    """function(n, apelido) {
+        if (!n) return "";
+        if (!apelido || !apelido.trim()) return "Digite um apelido fictício para testar o cadastro.";
+        return "Cadastro demonstrativo concluído nesta tela. Nenhum perfil ou dado foi enviado ou salvo.";
+    }""",
+    Output("demo-register-feedback", "children"),
+    Input("demo-register", "n_clicks"),
+    State("demo-profile-name", "value"),
+    prevent_initial_call=True,
+)
+
+app.clientside_callback(
+    """function(n, email) {
+        if (!n) return "";
+        if (!email || !email.trim()) return "Informe um endereço fictício para ver a mensagem de exemplo.";
+        return "Solicitação simulada. Nenhum e-mail foi enviado e a senha continua sendo a credencial demonstrativa exibida acima.";
+    }""",
+    Output("demo-recovery-feedback", "children"),
+    Input("demo-recovery", "n_clicks"),
+    State("demo-recovery-email", "value"),
+    prevent_initial_call=True,
+)
+
 
 @app.callback(
     Output("guide-state", "data"),
@@ -398,8 +479,20 @@ def controlar_guia(_guia_completo, _guia_pagina, _guia_assistente, _anterior, _p
     modo = estado.get("mode", "all")
     acionado = ctx.triggered_id
 
+    # Em páginas multipágina, o botão contextual do Assistente é montado após
+    # o carregamento inicial. O Dash pode disparar o callback nesse momento com
+    # n_clicks=0; isso não é uma solicitação do usuário para abrir o guia.
+    if acionado == "guide-page-button-assistant" and not _guia_assistente:
+        return no_update, no_update
+
+    if acionado == "guide-all-button" and not _guia_completo:
+        return no_update, no_update
+
     if acionado == "guide-all-button":
         return {"active": True, "index": 0, "mode": "all", "return_path": caminho or "/"}, no_update
+
+    if acionado == "guide-page-button" and not _guia_pagina:
+        return no_update, no_update
 
     if acionado in {"guide-page-button", "guide-page-button-assistant"}:
         indice = indice_da_pagina(caminho or "/")

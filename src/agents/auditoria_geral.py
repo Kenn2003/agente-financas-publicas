@@ -1,4 +1,5 @@
 import json
+import logging
 
 from collections import Counter
 from time import perf_counter
@@ -6,6 +7,7 @@ from datetime import datetime
 
 
 VERSAO = "1.0.0"
+logger = logging.getLogger(__name__)
 
 DOMINIOS = (
     "despesas",
@@ -352,6 +354,12 @@ def executar_auditoria_geral(
                 truncamento_origem = True
 
         except Exception as erro:
+
+            logger.exception(
+                "Falha ao executar a rotina de auditoria %s (exercício %s)",
+                nome,
+                ano,
+            )
 
             falhas[nome] = {
                 "dominio": dominio,

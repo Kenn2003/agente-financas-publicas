@@ -6,13 +6,15 @@ networkx
 matplotlib
 psycopg[binary]
 requests
+httpx
+openai
 google-genai
 python-dotenv
 scikit-learn==1.8.0
 joblib
-
-dash
+dash==4.5.1
 dash-bootstrap-components
 pyarrow
 geopandas
 pyogrio
+gunicorn>=23,<24

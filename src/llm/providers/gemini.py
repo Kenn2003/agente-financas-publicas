@@ -36,6 +36,8 @@ class ProvedorGemini(ProvedorLLM):
         self.nome = config.nome
         self.modelo = config.modelo
         self._cliente = None
+        self._cliente_timeout_s = None
+        self.timeout_execucao = None
 
     def disponivel(self) -> bool:
 
@@ -49,19 +51,24 @@ class ProvedorGemini(ProvedorLLM):
                 "Gemini nao configurado."
             )
 
-        if self._cliente is None:
+        timeout_s = min(
+            self.config.timeout,
+            self.timeout_execucao or self.config.timeout,
+        )
+        if self._cliente is None or self._cliente_timeout_s != timeout_s:
 
             self._cliente = genai.Client(
                 api_key=self.config.api_key,
                 http_options=types.HttpOptions(
                     timeout=int(
-                        self.config.timeout * 1000
+                        timeout_s * 1000
                     ),
                     retry_options=types.HttpRetryOptions(
                         attempts=1
                     )
                 )
             )
+            self._cliente_timeout_s = timeout_s
 
         return self._cliente
 

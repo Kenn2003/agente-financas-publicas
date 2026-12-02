@@ -79,9 +79,9 @@ PASSOS_GUIA = [
         "alvo": "cl-ano",
         "pessoa": "Matheus",
         "area": "Contratos",
-        "avatar": "contratos.webp",
+        "avatar": "divida-ativa.webp",
         "titulo": "Contratos e Licitações",
-        "texto": "O seletor de exercício atualiza os dois painéis: contratos originais e processos licitatórios.",
+        "texto": "O seletor de exercício atualiza as seções de contratos originais e licitações. Os painéis ficam separados para facilitar a leitura dos números e gráficos.",
         "pontos": [
             "Aditivos e distratos não são somados ao valor original do contrato.",
             "Valores licitados não equivalem a despesas pagas.",
@@ -118,58 +118,30 @@ PASSOS_GUIA = [
     },
     {
         "pagina": "/divida-ativa",
-        "alvo": "div-kpis",
+        "alvo": "guide-divida-simulador",
         "pessoa": "Rafael",
-        "area": "Dívida Ativa · Resumo agregado",
-        "avatar": "divida-ativa.webp",
-        "titulo": "Dívida Ativa: retrato agregado",
-        "texto": "Os cartões resumem registros, valor registrado, mediana por registro e período de inscrição. O seletor controla o ano dos gráficos.",
+        "area": "Dívida Ativa · Simulação",
+        "avatar": "contratos.webp",
+        "titulo": "Simule um cenário fictício",
+        "texto": "Esta é a única ferramenta disponível nesta página. Informe um valor e uma data hipotéticos e execute a demonstração.",
         "pontos": [
-            "A unidade é um registro de dívida, não uma pessoa ou um contribuinte distinto.",
-            "O valor registrado pode não refletir pagamentos, parcelamentos ou baixas posteriores.",
-            "Nenhuma linha individual é apresentada nesta página.",
+            "A ferramenta não acessa inscrições nem valores reais da dívida ativa.",
+            "Os dois scores vêm de fórmulas sintéticas e não são previsões nem decisões.",
+            "A referência das fórmulas é fixa e está indicada no resultado.",
         ],
     },
     {
         "pagina": "/divida-ativa",
-        "alvo": "div-mensal",
+        "alvo": "guide-divida-curvas",
         "pessoa": "Rafael",
-        "area": "Dívida Ativa · Distribuições",
-        "avatar": "divida-ativa.webp",
-        "titulo": "Leia os gráficos agregados",
-        "texto": "O primeiro gráfico agrupa valores por mês de inscrição. O segundo mostra faixas de valor por registro.",
+        "area": "Dívida Ativa · Sensibilidade",
+        "avatar": "contratos.webp",
+        "titulo": "Compare a sensibilidade",
+        "texto": "Após executar, os gráficos mostram como cada score muda quando variamos o valor ou a idade da inscrição hipotética.",
         "pontos": [
-            "A concentração descreve participação no valor registrado da base disponível.",
-            "Coincidência de valor e data não comprova duplicidade.",
-            "Estes gráficos descrevem registros; não identificam contribuintes.",
-        ],
-    },
-    {
-        "pagina": "/divida-ativa",
-        "alvo": "div-ml-valor",
-        "pessoa": "Rafael",
-        "area": "Dívida Ativa · Laboratório",
-        "avatar": "divida-ativa.webp",
-        "titulo": "Simulador hipotético",
-        "texto": "Informe um valor e uma data hipotéticos e clique em “Executar demonstração”. O indicador de carregamento aparece enquanto os cálculos são processados.",
-        "pontos": [
-            "O simulador recebe somente os valores digitados; não usa uma inscrição da base.",
-            "Os modelos reproduzem alvos sintéticos e não medem inadimplência ou recuperação observadas.",
-            "Os resultados não devem orientar cobrança, atendimento ou decisão sobre pessoas.",
-        ],
-    },
-    {
-        "pagina": "/divida-ativa",
-        "alvo": "div-diagnosticos",
-        "pessoa": "Rafael",
-        "area": "Dívida Ativa · Diagnósticos",
-        "avatar": "divida-ativa.webp",
-        "titulo": "Diagnósticos e proteção",
-        "texto": "Os diagnósticos técnicos ficam recolhidos para reduzir a poluição visual. Abra essa área se precisar consultar métricas e matrizes experimentais.",
-        "pontos": [
-            "Métricas e curvas se referem aos rótulos sintéticos do experimento.",
-            "A proteção ao IPTU Social permanece visível e conservadora quando não há validação administrativa.",
-            "A interface não autoriza cobrança individualizada.",
+            "Curva verde: score sintético A; curva pontilhada: score sintético B.",
+            "Os gráficos mostram relações da fórmula, não comportamento observado de contribuintes.",
+            "Valores e datas permanecem fictícios e restritos a esta demonstração.",
         ],
     },
     {
@@ -177,7 +149,7 @@ PASSOS_GUIA = [
         "alvo": "guide-governanca",
         "pessoa": "Rafael",
         "area": "Governança",
-        "avatar": "divida-ativa.webp",
+        "avatar": "contratos.webp",
         "titulo": "Governança e revisão humana",
         "texto": "Esta página reúne as barreiras e limites que se aplicam ao uso dos modelos e aos fluxos relacionados ao IPTU Social.",
         "pontos": [
@@ -191,7 +163,7 @@ PASSOS_GUIA = [
         "alvo": "guide-fontes-dados",
         "pessoa": "Matheus",
         "area": "Fontes e documentação",
-        "avatar": "contratos.webp",
+        "avatar": "divida-ativa.webp",
         "titulo": "Dados e documentação",
         "texto": "O inventário informa quais caminhos de arquivo estão presentes nesta cópia local e onde consultar metodologia e limites.",
         "pontos": [
@@ -302,7 +274,9 @@ def layout_guia():
 
 def estados_guia():
     return [
-        dcc.Store(id="guide-state", storage_type="session", data={"active": False, "index": 0, "mode": "all"}),
+        # O estado de abertura não pode sobreviver a um reload: um guia que estava
+        # aberto após o login cobria a tela de acesso em uma nova visita.
+        dcc.Store(id="guide-state", storage_type="memory", data={"active": False, "index": 0, "mode": "all"}),
         # O guia reaparece na próxima sessão; não fica escondido por uma conclusão antiga.
         dcc.Store(id="guide-completed", storage_type="session", data=False),
         dcc.Store(id="guide-focus-target", data=""),

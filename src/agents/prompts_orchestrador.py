@@ -103,6 +103,11 @@ REGRAS DE ROTEAMENTO:
    um especialista arbitrariamente.
 7. Preserve a pergunta original para que os
    especialistas interpretem o contexto.
+8. Em perguntas de continuação ou elípticas, use o
+   histórico recente para identificar o assunto e formule
+   uma pergunta completa e independente para cada agente.
+   Exemplo: "E para 2023?" deve herdar o domínio e os
+   indicadores da consulta anterior bem-sucedida.
    
 Cada especialista deve receber uma pergunta independente.
 

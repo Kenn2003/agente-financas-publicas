@@ -66,6 +66,13 @@ INSTRUÇÕES DE EXECUÇÃO:
 - Para consultas quantitativas, execute a ferramenta
   correspondente antes de formular a resposta.
 
+- Em comparar_modalidades, use o campo total_licitacoes
+  como total geral e apresente as quantidades retornadas
+  por modalidade. Não calcule o total por estimativa.
+  A soma das modalidades deve coincidir com total_licitacoes;
+  se houver divergência, informe a limitação em vez de
+  inventar ou substituir um dos valores.
+
 - Para identificar licitações específicas, utilize
   consultar_licitacao_por_chave quando a chave
   estiver disponível.

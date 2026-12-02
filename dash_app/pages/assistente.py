@@ -1,12 +1,28 @@
 """Chat por agentes, com validação de privacidade antes do orquestrador."""
 import re
+import logging
+import traceback
 import unicodedata
+from uuid import uuid4
 
 import dash
 from dash import Input, Output, State, callback, ctx, dcc, html, no_update
 
+from dash_app.pages.assistente_sessions import RegistroSessoes
+
 
 dash.register_page(__name__, path="/assistente", name="Assistente", order=7)
+
+logger = logging.getLogger(__name__)
+
+
+def _criar_orquestrador():
+    from src.agents.orchestrador import Orquestrador
+
+    return Orquestrador()
+
+
+_SESSOES = RegistroSessoes(_criar_orquestrador)
 
 
 AGENTES_UI = {
@@ -149,6 +165,7 @@ def _resumir_desempenho(resultado):
             "status": "ok" if item.get("status") in {"ok", "resposta_recebida"} else "erro",
             "fallback_modelo": bool(item.get("fallback_modelo")),
             "fallback_externo": bool(item.get("fallback_externo")),
+            "erro": str(item.get("erro") or ""),
             "provedor": provedores.get(provedor),
             "tentativas": tentativas,
             "tentativas_detalhadas": tentativas_detalhadas,
@@ -199,7 +216,19 @@ def _resumir_desempenho(resultado):
         and item.get("fallback_utilizado")
         and item.get("etapa") in etapas_fallback
     })
-    fallback_tentado = any(
+    fallback_especialista_tentado = any(
+        item.get("fallback_externo")
+        or any(
+            tentativa.get("fallback_externo")
+            for tentativa in item.get("tentativas_detalhadas", [])
+        )
+        for item in especialistas
+    )
+    fallback_especialista_concluido = any(
+        item.get("fallback_externo") and item.get("status") == "ok"
+        for item in especialistas
+    )
+    fallback_tentado = fallback_especialista_tentado or any(
         tentativa["provedor_id"] == "gemini_fallback"
         or (
             tentativa["provedor_id"] != "gemini"
@@ -208,7 +237,7 @@ def _resumir_desempenho(resultado):
         or tentativa["fallback_utilizado"]
         for tentativa in tentativas_provedores
     )
-    if any(tentativa["fallback_utilizado"] for tentativa in tentativas_provedores):
+    if fallback_especialista_concluido or any(tentativa["fallback_utilizado"] for tentativa in tentativas_provedores):
         estado_fallback = "fallback concluído"
     elif resultado.get("fallback_local_utilizado"):
         estado_fallback = "fallback determinístico local concluído"
@@ -261,6 +290,8 @@ def _cartao_desempenho(dados):
                 f"{chamadas if chamadas is not None else '—'} ferramenta(s) · "
                 f"{evidencias if evidencias is not None else '—'} evidência(s) observada(s)"
             )
+        if item.get("erro"):
+            detalhes.append(f"erro: {item['erro']}")
         linhas.append(html.Div([
             html.Div([
                 html.Span(item["nome"], className="assistant-performance-domain"),
@@ -450,6 +481,7 @@ def layout():
                 ], className="assistant-mobile-actions"),
             ], className="assistant-topbar"),
             dcc.Store(id="assist-historico", data=[], storage_type="memory"),
+            dcc.Store(id="assist-session-id", data=str(uuid4()), storage_type="memory"),
             dcc.Loading(html.Div(
                 id="assist-transcript",
                 children=_boas_vindas(),
@@ -510,27 +542,32 @@ def contar_caracteres(pergunta):
     Output("assist-transcript", "children"),
     Output("assist-pergunta", "value"),
     Output("assist-feedback", "children"),
+    Output("assist-session-id", "data"),
     Input("assist-enviar", "n_clicks"),
     Input("assist-limpar", "n_clicks"),
     Input("assist-limpar-mobile", "n_clicks"),
     State("assist-pergunta", "value"),
     State("assist-historico", "data"),
+    State("assist-session-id", "data"),
     prevent_initial_call=True,
 )
-def conversar(_enviar, _limpar, _limpar_mobile, pergunta, historico):
+def conversar(_enviar, _limpar, _limpar_mobile, pergunta, historico, session_id):
     historico = list(historico or [])
+    session_id = _SESSOES.normalizar_id(session_id)
     if ctx.triggered_id in {"assist-limpar", "assist-limpar-mobile"}:
-        return [], _boas_vindas(), "", "Conversa limpa desta sessão."
+        with _SESSOES.usar(session_id) as orquestrador:
+            orquestrador.contexto.limpar()
+        return [], _boas_vindas(), "", "Conversa limpa desta sessão.", session_id
 
     mensagem = validar_pergunta(pergunta or "")
     if mensagem:
-        return historico, no_update, pergunta, mensagem
+        return historico, no_update, pergunta, mensagem, session_id
 
     historico.append({"role": "user", "content": pergunta.strip()})
     desempenho = None
     try:
-        from src.agents.orchestrador import Orquestrador
-        resultado = Orquestrador().executar(pergunta.strip())
+        with _SESSOES.usar(session_id) as orquestrador:
+            resultado = orquestrador.executar(pergunta.strip())
         if not isinstance(resultado, dict):
             raise TypeError("formato inesperado")
         resposta = str(resultado.get("resposta") or "Não foi possível obter uma resposta.")
@@ -609,9 +646,14 @@ def conversar(_enviar, _limpar, _limpar_mobile, pergunta, historico):
             historico.append({"role": "assistant", "content": resposta, "status": status, "meta": meta})
         if desempenho:
             historico.append({"role": "assistant", "kind": "performance", "metrics": desempenho})
-    except Exception:
+    except Exception as erro:
+        logger.error(
+            "Falha no callback do Assistente: tipo=%s\n%s",
+            type(erro).__name__,
+            "".join(traceback.format_tb(erro.__traceback__)),
+        )
         status = "erro_execucao"
-        resposta = "Não consegui concluir a consulta agora. Tente novamente em instantes; se o problema continuar, verifique os provedores de IA configurados."
+        resposta = f"Não consegui concluir a consulta agora ({type(erro).__name__}). Tente novamente em instantes."
         historico.append({"role": "assistant", "content": resposta, "status": status, "meta": "A consulta não foi concluída."})
 
     conteudo = [
@@ -621,4 +663,4 @@ def conversar(_enviar, _limpar, _limpar_mobile, pergunta, historico):
         for item in historico
     ]
     feedback = "Consulta concluída." if status not in {"erro_execucao", "erro_roteamento"} else "O serviço não concluiu a consulta."
-    return historico, conteudo, "", feedback
+    return historico, conteudo, "", feedback, session_id

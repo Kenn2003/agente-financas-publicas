@@ -177,6 +177,35 @@ def test_consulta_sem_dados(base, monkeypatch):
     assert r["total_nivel_selecionado"] is None
 
 
+def test_consulta_funciona_sem_coluna_descricao(tmp_path, monkeypatch):
+    dados = pd.DataFrame([
+        registro(
+            ano=2025,
+            codigo="1.0.0.0.00.0.0",
+            codigo_original="1",
+            valor_arrecado_mes=100.0,
+        ),
+        registro(
+            ano=2025,
+            codigo="2.0.0.0.00.0.0",
+            codigo_original="2",
+            valor_arrecado_mes=50.0,
+        ),
+    ]).drop(columns=["descricao"])
+    arquivo = tmp_path / "receitas_recentes.csv"
+    dados.to_csv(arquivo, index=False)
+    monkeypatch.setattr(ag, "ARQUIVO", arquivo)
+
+    resultado = ag.consultar_composicao_receitas(ano=2025)
+
+    assert resultado["status"] == "ok"
+    assert resultado["total_nivel_selecionado"] == 150.0
+    assert {item["categoria"] for item in resultado["composicao"]} == {
+        "Receitas correntes",
+        "Receitas de capital",
+    }
+
+
 def test_exportacao(base, monkeypatch, tmp_path):
 
     monkeypatch.setattr(

@@ -1,9 +1,16 @@
+import importlib
 import json
+import logging
+import math
 import os
+import re
 import time
+import traceback
+import unicodedata
 from collections import Counter
 from copy import deepcopy
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 from dotenv import load_dotenv
@@ -36,6 +43,7 @@ from src.llm.exceptions import (
 from src.llm.fallback import GerenciadorFallback
 
 RAIZ = Path(__file__).resolve().parents[2]
+logger = logging.getLogger(__name__)
 load_dotenv(RAIZ / ".env")
 
 
@@ -67,6 +75,24 @@ class Orquestrador:
         self.agentes = {}
     
         self.metricas_llm = []
+
+    @staticmethod
+    def _pergunta_e_continuacao_eliptica(pergunta):
+        """Detecta seguimentos curtos que dependem do histórico da conversa."""
+        import re
+
+        texto = re.sub(r"\s+", " ", str(pergunta or "").strip().casefold())
+        if len(texto) > 90 or not re.match(
+            r"^(?:e\b|tamb[eé]m\b|nesse caso\b|nesse ano\b|qual deles\b|e quanto\b)",
+            texto,
+        ):
+            return False
+        verbo_novo = re.search(
+            r"\b(?:compare|comparar|mostre|mostrar|informe|informar|calcule|calcular|"
+            r"explique|explicar|analise|analisar|consulte|consultar|qual foi|como foi)\b",
+            texto,
+        )
+        return verbo_novo is None
         
     def _consultar_llm(self, solicitacao, etapa):
 
@@ -127,6 +153,26 @@ class Orquestrador:
         return self.agentes[nome]
 
 
+    def obter_agente_somente_fallback_externo(self, nome):
+        """Prepara prompts e ferramentas sem exigir uma chave Gemini."""
+        modulos = {
+            "receitas": "src.agents.receitas.agent",
+            "despesas": "src.agents.despesas.agent",
+            "contratos": "src.agents.contratos.agent",
+            "licitacoes": "src.agents.licitacoes.agent",
+            "divida_ativa": "src.agents.divida_ativa.agent",
+        }
+        modulo = importlib.import_module(modulos[nome])
+        return SimpleNamespace(
+            client=None,
+            modelo=os.getenv("GEMINI_MODEL", "gemini-indisponivel"),
+            config=SimpleNamespace(
+                system_instruction=modulo.SYSTEM_PROMPT,
+                tools=modulo.FERRAMENTAS,
+            ),
+        )
+
+
     def identificar_agentes(self, pergunta):
     
         esquema = {
@@ -134,6 +180,7 @@ class Orquestrador:
             "properties": {
                 "tarefas": {
                     "type": "array",
+                    "minItems": 1,
                     "items": {
                         "type": "object",
                         "properties": {
@@ -144,7 +191,9 @@ class Orquestrador:
                                 )
                             },
                             "pergunta": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1,
+                                "pattern": "\\S"
                             }
                         },
                         "required": [
@@ -309,6 +358,383 @@ class Orquestrador:
         )
     
         return resultado
+
+    @staticmethod
+    def rotear_fallback_local(pergunta):
+        """Reconhece somente pedidos agregados que a auditoria determinística cobre."""
+        texto = unicodedata.normalize("NFKD", pergunta.casefold())
+        texto = "".join(char for char in texto if not unicodedata.combining(char))
+
+        termos_individuais = (
+            "cpf", "cnpj", "fornecedor", "contribuinte", "servidor",
+            "nome de", "quem recebeu", "quem tem", "identifique", "individual",
+            "cobranca", "cobrar", "elegibilidade", "priorize pessoas",
+        )
+        if any(termo in texto for termo in termos_individuais):
+            return None
+
+        intencao_tendencias = re.search(
+            r"\b(tendenc\w*|evolu\w*|comportament\w*|historico|comparativo|variac\w*|mensal|mes\s+a\s+mes|serie\s+mensal)\b",
+            texto,
+        )
+        intencao_auditoria = re.search(
+            r"\b(auditoria|alertas?|padroes?|inconsistencias?|anomalias?|qualidade|divergencias?)\b",
+            texto,
+        )
+        if not intencao_auditoria and not intencao_tendencias:
+            return None
+
+        dominios = []
+        regras_dominios = (
+            ("receitas", ("receita", "arrecad")),
+            ("despesas", ("despesa", "gastos", "empenh", "pagament")),
+            ("contratos", ("contrato", "aditivo", "distrato")),
+            ("licitacoes", ("licitac", "pregao", "compra publica")),
+            ("divida_ativa", ("divida ativa",)),
+        )
+        for dominio, termos in regras_dominios:
+            if any(termo in texto for termo in termos):
+                dominios.append(dominio)
+
+        if not dominios:
+            # Uma tendência mensal sem domínio explícito é interpretada como
+            # receita, que possui série mensal publicada. Não misture domínios:
+            # isso podia encaminhar a pergunta para despesas e devolver totais anuais.
+            dominios = ["receitas"] if intencao_tendencias else [
+                "despesas", "receitas", "contratos", "licitacoes"
+            ]
+
+        anos_mencionados = re.findall(r"\b20\d{2}\b", texto)
+        # Sem ano explícito, o fallback de tendência pode usar a série
+        # disponível. Para um ano isolado, nunca inventar um exercício padrão.
+        ano = int(anos_mencionados[-1]) if anos_mencionados else None
+        tipo_consulta = "tendencias" if intencao_tendencias else "auditoria"
+        return ano, dominios, tipo_consulta
+
+    def responder_fallback_local(self, pergunta):
+        selecao = self.rotear_fallback_local(pergunta)
+        if selecao is None:
+            return None
+
+        ano, dominios, tipo_consulta = selecao
+
+        if tipo_consulta == "tendencias" and "receitas" in dominios:
+            from src.agents.receitas import tools as receitas_tools
+
+            base_receitas = receitas_tools.carregar_receitas()
+            anos_disponiveis = sorted(
+                int(ano_item)
+                for ano_item in base_receitas["ano"].dropna().unique()
+            )
+
+            anos_solicitados = [
+                int(item) for item in re.findall(r"\b20\d{2}\b", pergunta)
+            ]
+            texto_normalizado = unicodedata.normalize("NFKD", pergunta.casefold())
+            texto_normalizado = "".join(
+                char for char in texto_normalizado
+                if not unicodedata.combining(char)
+            )
+            consulta_mensal = bool(re.search(
+                r"\b(mes\s+a\s+mes|mensal|por\s+mes|meses)\b",
+                texto_normalizado,
+            ))
+
+            def formatar_reais_receitas(valor):
+                return f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+            nomes_meses = {
+                1: "Janeiro", 2: "Fevereiro", 3: "Março", 4: "Abril",
+                5: "Maio", 6: "Junho", 7: "Julho", 8: "Agosto",
+                9: "Setembro", 10: "Outubro", 11: "Novembro", 12: "Dezembro",
+            }
+
+            # Uma pergunta sobre a série mensal de um exercício deve usar a
+            # ferramenta mensal daquele exercício, e não comparar anos.
+            if consulta_mensal and anos_solicitados:
+                ano_mensal = anos_solicitados[-1]
+                serie = receitas_tools.evolucao_arrecadacao(ano_mensal)
+                if serie.get("status") != "ok":
+                    return None
+                meses = serie.get("evolucao") or []
+                if not meses:
+                    return None
+                linhas = [
+                    f"## Evolução mensal das receitas — {ano_mensal}",
+                    "Valores agregados por mês conforme os registros disponíveis:",
+                    "",
+                    "| Mês | Receita registrada |",
+                    "|---|---:|",
+                ]
+                linhas.extend(
+                    f"| {nomes_meses.get(item['mes'], item['mes'])} | {formatar_reais_receitas(item['valor'])} |"
+                    for item in meses
+                )
+                linhas.extend([
+                    "",
+                    f"Meses com registros: {', '.join(nomes_meses.get(item['mes'], str(item['mes'])) for item in meses)}.",
+                    "Os valores são nominais e não estão oficialmente conciliados. Meses sem registros não foram tratados como receita zero.",
+                    "Fonte: receitas_recentes.csv; classificação de primeiro nível.",
+                ])
+                resposta_local = "\n".join(linhas)
+                auditoria = {
+                    "ano": ano_mensal,
+                    "status": "ok",
+                    "total_alertas": 0,
+                    "resumo_dominios": {},
+                }
+                auditoria_resumida = {
+                    "tipo": "evolucao_mensal_receitas",
+                    "ano": ano_mensal,
+                    "meses_consultados": [item["mes"] for item in meses],
+                    "fonte": "receitas_recentes.csv",
+                }
+                return auditoria, auditoria_resumida, dominios, resposta_local
+
+            # Para uma série anual, preserve o intervalo solicitado. Com um
+            # único exercício, a leitura disponível é a série mensal dele.
+            if len(anos_solicitados) == 1:
+                ano_unico = anos_solicitados[0]
+                serie = receitas_tools.evolucao_arrecadacao(ano_unico)
+                if serie.get("status") != "ok" or not serie.get("evolucao"):
+                    return None
+                meses = serie["evolucao"]
+                linhas = [
+                    f"## Evolução mensal das receitas — {ano_unico}",
+                    "A pergunta informa um único exercício; a base permite detalhar os valores por mês:",
+                    "",
+                    "| Mês | Receita registrada |",
+                    "|---|---:|",
+                ]
+                linhas.extend(
+                    f"| {nomes_meses.get(item['mes'], item['mes'])} | {formatar_reais_receitas(item['valor'])} |"
+                    for item in meses
+                )
+                linhas.extend([
+                    "",
+                    "Os valores são nominais e não estão oficialmente conciliados. Meses sem registros não foram tratados como receita zero.",
+                    "Fonte: receitas_recentes.csv; classificação de primeiro nível.",
+                ])
+                auditoria = {"ano": ano_unico, "status": "ok", "total_alertas": 0, "resumo_dominios": {}}
+                auditoria_resumida = {"tipo": "evolucao_mensal_receitas", "ano": ano_unico, "meses_consultados": [item["mes"] for item in meses], "fonte": "receitas_recentes.csv"}
+                return auditoria, auditoria_resumida, dominios, "\n".join(linhas)
+
+            if len(anos_solicitados) >= 2:
+                ano_inicial, ano_final = anos_solicitados[0], anos_solicitados[-1]
+            else:
+                ano_inicial, ano_final = anos_disponiveis[0], anos_disponiveis[-1]
+            if ano_inicial not in anos_disponiveis or ano_final not in anos_disponiveis or ano_inicial >= ano_final:
+                return None
+
+            comparacao = receitas_tools.comparar_periodos(
+                ano_inicial, ano_final
+            )
+            if comparacao.get("status") != "ok":
+                return None
+
+            meses = comparacao["meses_comparados"]
+            nomes_meses = {
+                1: "jan", 2: "fev", 3: "mar", 4: "abr",
+                5: "mai", 6: "jun", 7: "jul", 8: "ago",
+                9: "set", 10: "out", 11: "nov", 12: "dez",
+            }
+            janela = f"{nomes_meses.get(meses[0], meses[0])} a {nomes_meses.get(meses[-1], meses[-1])}"
+
+            linhas = [
+                "## Consulta determinística local — evolução das receitas",
+                f"Comparei os exercícios disponíveis usando somente os meses comuns ({janela}) e as categorias de primeiro nível da base.",
+                "",
+                "| Exercício | Receita registrada | Variação sobre ano anterior |",
+                "|---|---:|---:|",
+            ]
+            for item in comparacao["evolucao_anual"]:
+                variacao = item["variacao_percentual"]
+                variacao_formatada = "—" if variacao is None else f"{variacao:+.2f}%"
+                linhas.append(
+                    f"| {item['ano']} | {formatar_reais_receitas(item['valor'])} | {variacao_formatada} |"
+                )
+            variacao_total = comparacao["variacao_percentual"]
+            linhas.extend([
+                "",
+                f"Variação acumulada entre {ano_inicial} e {ano_final}: "
+                + (f"{variacao_total:+.2f}%." if variacao_total is not None else "não calculável."),
+                "Os valores são nominais, não corrigidos pela inflação, e ainda dependem de validação oficial. A comparação usa a soma dos valores mensais; não soma categorias hierárquicas repetidas.",
+                f"Fonte: receitas_recentes.csv. Os meses incluídos foram: {janela}.",
+            ])
+
+            resposta_local = "\n".join(linhas)
+            auditoria = {
+                "ano": ano_final,
+                "status": "ok",
+                "total_alertas": 0,
+                "resumo_dominios": {},
+            }
+            auditoria_resumida = {
+                "tipo": "evolucao_receitas",
+                "anos_consultados": [item["ano"] for item in comparacao["evolucao_anual"]],
+                "meses_comparados": meses,
+                "fonte": "receitas_recentes.csv",
+            }
+            return auditoria, auditoria_resumida, dominios, resposta_local
+
+        if tipo_consulta == "tendencias" and "despesas" in dominios:
+            texto_normalizado = unicodedata.normalize("NFKD", pergunta.casefold())
+            texto_normalizado = "".join(
+                char for char in texto_normalizado
+                if not unicodedata.combining(char)
+            )
+            if re.search(r"\b(mensal|mes a mes|por mes|meses)\b", texto_normalizado):
+                resposta_local = (
+                    "A base atual de despesas não oferece uma série mensal. "
+                    "A ferramenta disponível apresenta totais agregados por exercício; "
+                    "não vou usá-los como se fossem valores mensais."
+                )
+                auditoria = {
+                    "ano": ano,
+                    "status": "sem_dados",
+                    "total_alertas": 0,
+                    "resumo_dominios": {},
+                }
+                resumo = {
+                    "tipo": "serie_mensal_indisponivel",
+                    "ano": ano,
+                    "fonte": "atual_despesas.csv",
+                }
+                return auditoria, resumo, dominios, resposta_local
+
+            from src.agents.despesas.loader_atual import consultar_execucao_atual
+
+            execucoes = [
+                consultar_execucao_atual(ano_consultado)
+                for ano_consultado in range(2022, 2027)
+            ]
+            execucoes = [item for item in execucoes if item.get("status") == "ok"]
+            if not execucoes:
+                return None
+
+            def formatar_reais(valor):
+                return f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+            linhas = [
+                "## Consulta determinística local — tendências da execução das despesas",
+                "Consultei os totais agregados da base local de despesas. Valores preliminares; não são uma análise causal nem uma conciliação contábil.",
+                "",
+                "| Exercício | Empenhado | Liquidado | Pago |",
+                "|---|---:|---:|---:|",
+            ]
+            for item in execucoes:
+                linhas.append(
+                    f"| {item['ano']} | {formatar_reais(item['empenhado'])} | "
+                    f"{formatar_reais(item['liquidado'])} | {formatar_reais(item['pago'])} |"
+                )
+
+            anos_completos = [item for item in execucoes if item["ano"] <= 2025]
+            if len(anos_completos) >= 2:
+                primeiro, ultimo = anos_completos[0], anos_completos[-1]
+                variacoes = []
+                for campo, rotulo in (
+                    ("empenhado", "empenhado"),
+                    ("liquidado", "liquidado"),
+                    ("pago", "pago"),
+                ):
+                    base = primeiro[campo]
+                    if base:
+                        variacao = (ultimo[campo] / base - 1) * 100
+                        variacoes.append(f"{rotulo}: {variacao:+.1f}%")
+                linhas.extend([
+                    "",
+                    f"De {primeiro['ano']} a {ultimo['ano']}, a variação acumulada foi "
+                    + ", ".join(variacoes) + ".",
+                ])
+            linhas.extend([
+                "",
+                "2026 contém movimentos até 27/11/2026 na base consultada, portanto é um período parcial e não deve ser comparado diretamente com anos completos.",
+                "Fonte: atual_despesas.csv. Os totais seguem o ano informado na base e podem ter limitações de estornos, cancelamentos e restos a pagar.",
+            ])
+
+            resposta_local = "\n".join(linhas)
+            auditoria = {
+                "ano": execucoes[-1]["ano"],
+                "status": "ok",
+                "total_alertas": 0,
+                "resumo_dominios": {},
+            }
+            auditoria_resumida = {
+                "tipo": "tendencias_despesas",
+                "anos_consultados": [item["ano"] for item in execucoes],
+                "fonte": "atual_despesas.csv",
+            }
+            return auditoria, auditoria_resumida, dominios, resposta_local
+
+        auditoria = self.auditar(ano=ano, dominios=dominios, limite=100)
+        nomes = {
+            "despesas": "Despesas",
+            "receitas": "Receitas",
+            "contratos": "Contratos",
+            "licitacoes": "Licitações",
+            "divida_ativa": "Dívida ativa",
+        }
+        linhas = [
+            f"## Fallback determinístico local — exercício {ano}",
+            "Os provedores de IA não responderam. Usei as rotinas locais de auditoria; esta é uma triagem agregada, não uma resposta gerada por IA.",
+            "",
+        ]
+        nomes_rotinas = {
+            "despesas_atuais": "despesas atuais",
+            "despesas_historicas": "despesas históricas",
+            "receitas": "receitas",
+            "contratos": "contratos",
+            "licitacoes": "licitações",
+            "divida_ativa": "dívida ativa",
+        }
+        for dominio in dominios:
+            resumo = auditoria["resumo_dominios"].get(dominio, {})
+            status_dominio = resumo.get("status", "não executada")
+            rotinas_com_falha = [
+                nomes_rotinas.get(rotina, rotina)
+                for rotina in resumo.get("rotinas_com_falha", [])
+            ]
+            if status_dominio == "erro_execucao":
+                detalhe = ", ".join(rotinas_com_falha) or "rotina não identificada"
+                linhas.append(f"- **{nomes[dominio]}:** resultado indisponível; falha em {detalhe}.")
+                continue
+            if status_dominio == "sem_dados":
+                linhas.append(
+                    f"- **{nomes[dominio]}:** sem dados identificados no exercício {ano}; "
+                    "isso não representa zero na base completa."
+                )
+                continue
+            linhas.append(
+                f"- **{nomes[dominio]}:** {resumo.get('total_alertas', 0)} ocorrência(s) de regras; "
+                f"estado {status_dominio}."
+            )
+            if rotinas_com_falha:
+                linhas.append(
+                    "  - Resultado parcial; falha em: " + ", ".join(rotinas_com_falha) + "."
+                )
+            regras = []
+            for chave, quantidade in auditoria.get("alertas_por_regra", {}).items():
+                rotina, separador, codigo = chave.partition(":")
+                info = auditoria.get("resultados", {}).get(rotina, {})
+                if separador and info.get("dominio") == dominio:
+                    regras.append((codigo, quantidade))
+            for codigo, quantidade in sorted(regras, key=lambda item: (-item[1], item[0]))[:3]:
+                linhas.append(f"  - {codigo}: {quantidade} ocorrência(s).")
+
+        linhas.extend([
+            "",
+            "Os alertas são sinais para revisão documental e não comprovam irregularidades. Confirme os critérios e o período nas fontes oficiais.",
+        ])
+        auditoria_resumida = {
+            "ano": auditoria.get("ano"),
+            "status": auditoria.get("status"),
+            "total_alertas": auditoria.get("total_alertas"),
+            "rotinas_executadas": auditoria.get("rotinas_executadas"),
+            "rotinas_com_falha": auditoria.get("rotinas_com_falha"),
+            "resumo_dominios": auditoria.get("resumo_dominios"),
+            "alertas_por_regra": auditoria.get("alertas_por_regra"),
+        }
+        return auditoria, auditoria_resumida, dominios, "\n".join(linhas)
     
     @staticmethod
     def consolidar_metricas(
@@ -466,6 +892,9 @@ class Orquestrador:
 
             historico = chat.get_history()
 
+            if not isinstance(historico, list):
+                return telemetria
+
             if len(historico) < inicio_historico:
 
                 telemetria["erro"] = (
@@ -574,10 +1003,8 @@ class Orquestrador:
     
     @staticmethod
     def capturar_historico_especialista(agente) -> list:
-
-        return deepcopy(
-            agente.chat.get_history(curated=True)
-        )
+        historico = agente.chat.get_history(curated=True)
+        return deepcopy(historico) if isinstance(historico, list) else []
 
     @staticmethod
     def restaurar_historico_especialista(
@@ -656,7 +1083,7 @@ class Orquestrador:
 
         habilitado = os.getenv(
             "GEMINI_MODEL_FALLBACK_ENABLED",
-            "false"
+            "true"
         ).strip().lower() in {
             "true",
             "1",
@@ -669,7 +1096,7 @@ class Orquestrador:
 
         modelo_alternativo = os.getenv(
             "GEMINI_FALLBACK_MODEL",
-            ""
+            "gemini-3.5-flash"
         ).strip()
 
         if not modelo_alternativo:
@@ -724,9 +1151,8 @@ class Orquestrador:
 
             inicio = time.perf_counter()
 
-            inicio_historico = len(
-                agente.chat.get_history(curated=False)
-            )
+            historico_atual = agente.chat.get_history(curated=False)
+            inicio_historico = len(historico_atual) if isinstance(historico_atual, list) else 0
 
             registro = {
                 "dominio": dominio,
@@ -1007,6 +1433,16 @@ class Orquestrador:
         from copy import deepcopy
     
         inicio = time.perf_counter()
+
+        try:
+            prazo_total_s = float(
+                os.getenv("LLM_TOTAL_TIMEOUT_SECONDS", "90")
+            )
+        except ValueError:
+            prazo_total_s = 90.0
+        if not math.isfinite(prazo_total_s) or prazo_total_s <= 0:
+            prazo_total_s = 90.0
+        self.fallback.prazo_limite = time.monotonic() + prazo_total_s
     
         self.metricas_llm = []
         metricas_ferramentas = []
@@ -1128,14 +1564,37 @@ class Orquestrador:
         
                 self.contexto.registrar_interacao(
                     pergunta=pergunta,
-                    resposta=(
-                        f"Consulta finalizada: {status}. "
-                        f"Dominios: {', '.join(selecionados)}."
-                    ),
+                    resposta=texto,
                     status=status
                 )
         
             return resultado
+
+        def tentar_fallback_local(provedores_esgotados=True, prefixo_resposta=""):
+            try:
+                fallback_local = self.responder_fallback_local(pergunta)
+            except Exception:
+                logger.exception("Falha ao gerar fallback determinístico local do Assistente")
+                return None
+
+            if not fallback_local:
+                return None
+
+            auditoria, auditoria_resumida, dominios, resposta_local = fallback_local
+            if prefixo_resposta:
+                resposta_local = prefixo_resposta + "\n\n" + resposta_local
+            selecionados.extend(dominios)
+            self.contexto.atualizar_dominios(dominios)
+            self.contexto.atualizar_filtros(ano=auditoria["ano"])
+            return finalizar(
+                auditoria["status"],
+                resposta_local,
+                modo="fallback_deterministico_local",
+                dependencia_llm=False,
+                fallback_local_utilizado=True,
+                provedores_esgotados=provedores_esgotados,
+                auditoria_fallback=auditoria_resumida,
+            )
     
         # -------------------------------------------------
         # 1. Validacao da entrada
@@ -1156,6 +1615,47 @@ class Orquestrador:
                 "entrada_invalida",
                 "Informe uma pergunta."
             )
+
+        # Perguntas mensais sem domínio explícito têm uma interpretação
+        # determinística segura: a série de receitas. Evita que uma resposta
+        # válida, porém semanticamente errada, do roteador selecione despesas.
+        texto_normalizado = unicodedata.normalize("NFKD", pergunta.casefold())
+        texto_normalizado = "".join(
+            char for char in texto_normalizado if not unicodedata.combining(char)
+        )
+        menciona_dominio = any(
+            termo in texto_normalizado
+            for termo in (
+                "receita", "arrecad", "despesa", "gasto", "empenh",
+                "pagament", "contrato", "licitac", "divida ativa",
+            )
+        )
+        menciona_mes = bool(re.search(
+            r"\b(mensal|mes a mes|por mes|meses)\b", texto_normalizado
+        ))
+        tem_ano = bool(re.search(r"\b20\d{2}\b", texto_normalizado))
+        consulta_mensal_despesas = menciona_mes and any(
+            termo in texto_normalizado
+            for termo in ("despesa", "gasto", "empenh", "pagament")
+        )
+        if consulta_mensal_despesas or (menciona_mes and tem_ano and not menciona_dominio):
+            e_despesas = consulta_mensal_despesas
+            resultado_local = tentar_fallback_local(
+                provedores_esgotados=False,
+                prefixo_resposta=(
+                    "" if e_despesas else
+                    "Interpretei a pergunta como evolução mensal das receitas, "
+                    "pois o domínio não foi especificado. Para despesas, a base "
+                    "disponível nesta consulta apresenta totais anuais, sem série mensal."
+                ),
+            )
+            if resultado_local is not None:
+                resultado_local["modo"] = (
+                    "consulta_mensal_despesas_sem_serie"
+                    if e_despesas else "consulta_mensal_deterministica"
+                )
+                resultado_local["fallback_local_utilizado"] = False
+                return resultado_local
     
         # -------------------------------------------------
         # 2. Auditoria deterministica
@@ -1176,7 +1676,7 @@ class Orquestrador:
                     ano=ano,
                     limite=100
                 )
-    
+
                 selecionados.extend(
                     auditoria["dominios_solicitados"]
                 )
@@ -1280,6 +1780,10 @@ class Orquestrador:
             )
     
         except ProvedoresEsgotados:
+
+            resultado_local = tentar_fallback_local()
+            if resultado_local is not None:
+                return resultado_local
     
             return finalizar(
                 "erro_roteamento",
@@ -1294,6 +1798,11 @@ class Orquestrador:
             )
     
         except Exception as erro:
+
+            if isinstance(erro, (RespostaInvalida, json.JSONDecodeError)):
+                resultado_local = tentar_fallback_local()
+                if resultado_local is not None:
+                    return resultado_local
     
             return finalizar(
                 "erro_roteamento",
@@ -1335,17 +1844,43 @@ class Orquestrador:
             "temporariamente indisponível"
         )
     
+        gemini_disponivel = bool(os.getenv("GEMINI_API_KEY", "").strip()) and (
+            os.getenv("LLM_GEMINI_ENABLED", "true").strip().lower()
+            not in {"false", "0", "no", "nao"}
+        )
+        fallback_externo_habilitado = os.getenv(
+            "SPECIALIST_EXTERNAL_FALLBACK_ENABLED", "false"
+        ).strip().lower() in {"true", "1", "yes", "sim"}
+
         for tarefa in tarefas:
     
             nome = tarefa["agente"]
     
             try:
     
-                agente = self.obter_agente(nome)
+                agente = (
+                    self.obter_agente(nome)
+                    if gemini_disponivel
+                    else self.obter_agente_somente_fallback_externo(nome)
+                )
     
                 if len(tarefas) == 1:
-
-                    pergunta_isolada = pergunta
+                    tem_historico_util = any(
+                        interacao.get("status") in {"ok", "parcial"}
+                        for interacao in self.contexto.historico
+                    )
+                    if (
+                        tem_historico_util
+                        and self._pergunta_e_continuacao_eliptica(pergunta)
+                    ):
+                        pergunta_isolada = (
+                            "PERGUNTA ATUAL DO USUARIO:\n"
+                            f"{pergunta}\n\n"
+                            "TAREFA DO ESPECIALISTA COM O CONTEXTO DA CONVERSA:\n"
+                            f"{tarefa['pergunta']}"
+                        )
+                    else:
+                        pergunta_isolada = pergunta
 
                 else:
 
@@ -1366,8 +1901,12 @@ class Orquestrador:
 
                 metrica_especialista = {
                     "dominio": nome,
-                    "provedor": "gemini",
-                    "modelo": getattr(agente, "modelo", None),
+                    "provedor": "gemini" if gemini_disponivel else "groq",
+                    "modelo": (
+                        getattr(agente, "modelo", None)
+                        if gemini_disponivel
+                        else os.getenv("GROQ_MODEL")
+                    ),
                     "status": "pendente",
                     "tokens_entrada": None,
                     "tokens_saida": None,
@@ -1391,72 +1930,94 @@ class Orquestrador:
                 try:
 
                     try:
-                    
-                        resultado, tentativas_especialista = (
-                            self.executar_especialista_com_retry(
-                                agente=agente,
-                                pergunta=pergunta_isolada,
-                                dominio=nome,
-                                max_tentativas=(
-                                    1 + min(
-                                        1,
-                                        max(
-                                            0,
-                                            int(
-                                                os.getenv(
-                                                    "GEMINI_MAX_RETRIES",
-                                                    "1"
+                        if not gemini_disponivel:
+                            if not fallback_externo_habilitado:
+                                raise ErroConfiguracao(
+                                    "Gemini indisponivel e fallback externo desativado."
+                                )
+                            try:
+                                resultado, externas = (
+                                    self.fallback.executar_especialista_externo(
+                                        agente, pergunta_isolada, nome
+                                    )
+                                )
+                            except Exception as erro_externo:
+                                tentativas_especialista = deepcopy(
+                                    getattr(erro_externo, "tentativas", [])
+                                )
+                                raise
+                            else:
+                                tentativas_especialista = deepcopy(externas)
+                        else:
+                            try:
+                                resultado, tentativas_especialista = (
+                                    self.executar_especialista_com_retry(
+                                        agente=agente,
+                                        pergunta=pergunta_isolada,
+                                        dominio=nome,
+                                        max_tentativas=(
+                                            1 + min(
+                                                1,
+                                                max(
+                                                    0,
+                                                    int(os.getenv("GEMINI_MAX_RETRIES", "1"))
                                                 )
                                             )
                                         )
                                     )
                                 )
-                            )
-                        )
-                    
-                    except Exception as erro_retry:
-
-                        tentativas_especialista = deepcopy(
-                            getattr(erro_retry, "tentativas", [])
-                        )
-
-                        if any(
-                            r.get("erro_restauracao")
-                            for r in tentativas_especialista
-                        ):
-                            self.agentes.pop(nome, None)
-
-                        habilitado = os.getenv(
-                            "SPECIALIST_EXTERNAL_FALLBACK_ENABLED",
-                            "false"
-                        ).strip().lower() in {"true", "1", "yes"}
-
-                        if not habilitado or not (
-                            self.fallback.permitir_fallback_especialista(
-                                erro_retry, tentativas_especialista,
-                                nome, pergunta_isolada
-                            )
-                        ):
-                            raise
-
-                        try:
-                            resultado, externas = (
-                                self.fallback.executar_especialista_externo(
-                                    agente, pergunta_isolada, nome
+                            except Exception as erro_retry:
+                                tentativas_especialista = deepcopy(
+                                    getattr(erro_retry, "tentativas", [])
                                 )
-                            )
-                        except Exception as erro_externo:
-                            externas = getattr(
-                                erro_externo, "tentativas", []
-                            )
-                            raise
-                        finally:
-                            for registro in externas:
-                                registro = deepcopy(registro)
-                                registro["tentativa"] = (
-                                    len(tentativas_especialista) + 1
-                                )
-                                tentativas_especialista.append(registro)
+
+                                if any(
+                                    tentativa.get("erro_restauracao")
+                                    for tentativa in tentativas_especialista
+                                ):
+                                    self.agentes.pop(nome, None)
+
+                                if not fallback_externo_habilitado or not (
+                                    self.fallback.permitir_fallback_especialista(
+                                        erro_retry,
+                                        tentativas_especialista,
+                                        nome,
+                                        pergunta_isolada,
+                                    )
+                                ):
+                                    raise
+
+                                try:
+                                    evidencias_existentes = [
+                                        evidencia
+                                        for registro_tentativa in tentativas_especialista
+                                        for evidencia in (
+                                            (registro_tentativa.get("telemetria") or {})
+                                            .get("evidencias", [])
+                                        )
+                                    ]
+                                    resultado, externas = (
+                                        self.fallback.executar_especialista_externo(
+                                            agente,
+                                            pergunta_isolada,
+                                            nome,
+                                            evidencias_preexistentes=(
+                                                evidencias_existentes or None
+                                            ),
+                                        )
+                                    )
+                                except Exception as erro_externo:
+                                    externas = getattr(
+                                        erro_externo, "tentativas", []
+                                    )
+                                    raise
+                                finally:
+                                    for registro in externas:
+                                        registro = deepcopy(registro)
+                                        registro["tentativa"] = (
+                                            len(tentativas_especialista) + 1
+                                        )
+                                        tentativas_especialista.append(registro)
 
                     finally:
 
@@ -1523,6 +2084,7 @@ class Orquestrador:
 
                     total_chamadas = 0
                     total_evidencias = 0
+                    chaves_evidencias_vistas = set()
                     cobertura = []
 
                     for registro in tentativas:
@@ -1563,7 +2125,16 @@ class Orquestrador:
                         metricas_ferramentas.extend(chamadas)
 
                         total_chamadas += len(chamadas)
-                        total_evidencias += len(retornos)
+                        for evidencia in retornos:
+                            chave_evidencia = json.dumps(
+                                evidencia,
+                                ensure_ascii=False,
+                                sort_keys=True,
+                                default=str,
+                            )
+                            if chave_evidencia not in chaves_evidencias_vistas:
+                                chaves_evidencias_vistas.add(chave_evidencia)
+                                total_evidencias += 1
 
                         if registro.get("status") != "ok":
 
@@ -1661,15 +2232,76 @@ class Orquestrador:
     
             except Exception as erro:
 
+                # Se a ferramenta terminou, mas a síntese de todos os
+                # provedores falhou, devolva as evidências estruturadas. Isso
+                # mantém a consulta útil sem repetir ferramentas ou inventar
+                # uma interpretação dos dados.
+                evidencias_validas = []
+                for tentativa in tentativas_especialista:
+                    telemetria_tentativa = tentativa.get("telemetria") or {}
+                    chamadas_tentativa = telemetria_tentativa.get("chamadas") or []
+                    retornos_tentativa = telemetria_tentativa.get("evidencias") or []
+                    if (
+                        chamadas_tentativa
+                        and len(chamadas_tentativa) == len(retornos_tentativa)
+                        and all(item.get("status") == "ok" for item in chamadas_tentativa)
+                    ):
+                        evidencias_validas.extend(retornos_tentativa)
+                if evidencias_validas and tentativas_especialista:
+                    try:
+                        resposta_estruturada = (
+                            self.fallback.responder_com_evidencias_estruturadas(
+                                pergunta, nome, evidencias_validas
+                            )
+                        )
+                    except Exception:
+                        resposta_estruturada = None
+                    if resposta_estruturada:
+                        respostas[nome] = resposta_estruturada
+                        if metricas_especialistas and metricas_especialistas[-1]["dominio"] == nome:
+                            metricas_especialistas[-1]["status"] = "resposta_estruturada"
+                            metricas_especialistas[-1]["sintese_indisponivel"] = True
+                        logger.warning(
+                            "Síntese textual indisponível para %s; evidências estruturadas entregues",
+                            nome,
+                        )
+                        continue
+
+                logger.error(
+                    "Falha na consulta do especialista %s: tipo=%s\n%s",
+                    nome,
+                    type(erro).__name__,
+                    "".join(traceback.format_tb(erro.__traceback__)),
+                )
+
                 if (
                     metricas_especialistas
                     and metricas_especialistas[-1]["dominio"] == nome
                 ):
 
-                    metricas_especialistas[-1]["status"] = "erro"
+                    metricas_especialistas[-1]["status"] = (
+                        "base_indisponivel"
+                        if isinstance(erro, FileNotFoundError)
+                        else "erro"
+                    )
 
                     metricas_especialistas[-1]["erro"] = (
                         type(erro).__name__
+                    )
+
+                if isinstance(erro, FileNotFoundError):
+                    dominios_legiveis = {
+                        "receitas": "receitas",
+                        "despesas": "despesas",
+                        "contratos": "contratos",
+                        "licitacoes": "licitações",
+                        "divida_ativa": "dívida ativa",
+                    }
+                    respostas[nome] = (
+                        f"A base de {dominios_legiveis.get(nome, nome)} "
+                        "não está disponível nesta publicação. "
+                        "A consulta não foi executada; isso não significa "
+                        "que o valor seja zero."
                     )
 
                 falhas.append(nome)
@@ -1679,6 +2311,10 @@ class Orquestrador:
         # -------------------------------------------------
     
         if not respostas:
+
+            resultado_local = tentar_fallback_local()
+            if resultado_local is not None:
+                return resultado_local
     
             return finalizar(
                 "erro_execucao",
