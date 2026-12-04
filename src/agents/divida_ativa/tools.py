@@ -1,6 +1,6 @@
 import pandas as pd
 
-from .loader import carregar_divida_ativa
+from .loader import carregar_divida_ativa, carregar_resumo_anual_divida_ativa
 from src.governance.controle_cobranca import (
     verificar_protecao_iptu_social as verificar_protecao_iptu_social
 )
@@ -12,24 +12,45 @@ def _dados():
     return carregar_divida_ativa().copy()
 
 
-def resumo_divida_ativa() -> dict:
-    df = _dados()
-    valores = df["valor_divida"]
+def resumo_divida_ativa(ano: int | None = None) -> dict:
+    """Consulta somente totais agregados por ano de inscrição disponíveis para publicação."""
+    dados = carregar_resumo_anual_divida_ativa()
+    if ano is not None:
+        ano = int(ano)
+        dados = dados.loc[dados["ano_inscricao"] == ano]
+        if dados.empty:
+            return {
+                "ano_inscricao": ano,
+                "disponivel": False,
+                "observacao": (
+                    "Não há resumo agregado publicado para esse ano; "
+                    "isso não significa que o valor seja zero."
+                ),
+            }
 
-    return {
-        "registros": int(len(df)),
-        "valor_total": round(float(valores.sum()), 2),
-        "valor_medio": round(float(valores.mean()), 2),
-        "mediana": round(float(valores.median()), 2),
-        "valor_minimo": round(float(valores.min()), 2),
-        "valor_maximo": round(float(valores.max()), 2),
-        "primeira_inscricao": df["data_inscricao"].min().date().isoformat(),
-        "ultima_inscricao": df["data_inscricao"].max().date().isoformat(),
+    agregados = []
+    for linha in dados.itertuples(index=False):
+        agregados.append({
+            "ano_inscricao": int(linha.ano_inscricao),
+            "registros": int(linha.registros),
+            "valor_total": round(float(linha.valor_total), 2),
+        })
+
+    resultado = {
+        "disponivel": True,
+        "dados": agregados,
+        "fonte": "resumo anual agregado de dívida ativa",
         "observacao": (
-            "Valores registrados na base disponível; "
-            "não representam necessariamente o saldo atualizado."
+            "O ano é o da inscrição, não o exercício tributário de origem. "
+            "O total registrado não é necessariamente saldo atualizado, "
+            "valor arrecadado, pagamento ou recuperação. "
+            "A publicação contém somente agregados anuais, sem registros individuais."
         ),
     }
+    if ano is not None:
+        linha = agregados[0]
+        resultado.update(linha)
+    return resultado
 
 
 def divida_por_mes(ano: int) -> dict:

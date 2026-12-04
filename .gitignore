@@ -35,3 +35,6 @@ data/raw/
 data/processed/
 data/ready/
 .coverage
+!data/ready/
+data/ready/*
+!data/ready/divida_ativa_resumo_anual.csv

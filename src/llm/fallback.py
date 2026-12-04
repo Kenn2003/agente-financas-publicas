@@ -320,21 +320,42 @@ class GerenciadorFallback:
                     )
 
                     if not resposta.valida:
-
                         raise RespostaInvalida(
                             "Resposta sem conteudo valido."
                         )
 
-                    if solicitacao.esquema_resposta:
+                    # Valida respostas estruturadas antes
+                    # de encerrar a cadeia de fallback.
+                    if (
+                        solicitacao.resposta_json
+                        and solicitacao.esquema_resposta
+                    ):
+
                         try:
-                            dados_estruturados = json.loads(resposta.texto)
-                            Draft202012Validator(
-                                solicitacao.esquema_resposta
-                            ).validate(dados_estruturados)
-                        except Exception as erro_validacao:
+
+                            conteudo = json.loads(
+                                resposta.texto
+                            )
+
+                        except (
+                            json.JSONDecodeError,
+                            TypeError
+                        ):
+
                             raise RespostaInvalida(
-                                "Resposta estruturada invalida para o esquema solicitado."
-                            ) from erro_validacao
+                                "JSON de resposta invalido."
+                            ) from None
+
+                        validador = Draft202012Validator(
+                            solicitacao.esquema_resposta
+                        )
+
+                        if not validador.is_valid(conteudo):
+
+                            raise RespostaInvalida(
+                                "Resposta incompativel "
+                                "com o esquema solicitado."
+                            )
 
                     self._registrar(
                         provedor,
@@ -443,12 +464,12 @@ class GerenciadorFallback:
                             continue
                         break
 
-                    if isinstance(erro, TempoLimiteExcedido):
-                        break
-
-                    if isinstance(erro, RespostaInvalida):
-                        # Uma resposta inválida não melhora com nova tentativa
-                        # no mesmo provedor; avance para o próximo da cadeia.
+                    if isinstance(
+                        erro,
+                        (TempoLimiteExcedido, RespostaInvalida),
+                    ):
+                        # Timeout ou resposta inválida avança para o próximo
+                        # provedor sem repetir no mesmo provedor.
                         break
 
                     if tentativa < max_tentativas:
@@ -951,20 +972,29 @@ class GerenciadorFallback:
                             registro_final["tentativa"] = numero
                         return texto, combinado
 
-                # Nao repetir ferramentas ja iniciadas.
-                # Nao contornar bloqueios de governanca.
-                if (
-                    ferramenta_iniciada
-                    or not isinstance(
-                        erro,
-                        (ErroRecuperavel, ErroConfiguracao)
-                    )
+                # Preserva bloqueios de governanca.
+                if isinstance(erro, ViolacaoGovernanca):
+                    erro.tentativas = tentativas
+                    raise
+
+                # Nao contorna falhas nao recuperaveis.
+                if not isinstance(
+                    erro,
+                    (ErroRecuperavel, ErroConfiguracao)
                 ):
                     erro.tentativas = tentativas
                     raise
 
-                # Falha anterior a execucao de ferramentas:
-                # permite avancar para o proximo provedor.
+                # Nao repete ferramentas cuja execucao falhou.
+                if any(
+                    chamada.get("status") != "ok"
+                    for chamada in telemetria["chamadas"]
+                ):
+                    erro.tentativas = tentativas
+                    raise
+
+                # Permite recuperar consultas de leitura
+                # mesmo apos ferramentas bem-sucedidas.
                 continue
 
             finally:

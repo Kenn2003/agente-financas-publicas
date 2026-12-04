@@ -164,7 +164,7 @@ def main():
     print("Variável-alvo: sintética.")
     print("Priorização real de cobrança: não autorizada.")
     print("Cobrança individualizada: não autorizada.")
-    print("Verificação oficial do IPTU Social: indisponível.")))
+    print("Verificação oficial do IPTU Social: indisponível.")
 
     print("\nObservação: os alvos utilizados são sintéticos.")
     print("Os resultados demonstram o funcionamento do pipeline,")

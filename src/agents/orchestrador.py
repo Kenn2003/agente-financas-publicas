@@ -1185,6 +1185,38 @@ class Orquestrador:
                         "Resposta textual invalida."
                     )
 
+                texto_normalizado = resposta.strip().casefold()
+
+                indicadores_limite = (
+                    "cota temporária da api gemini",
+                    "limite temporário de requisições",
+                    "resource_exhausted",
+                    "quota exceeded",
+                    "atingiu o limite de solicitações",
+                    "renovação da quota"
+                )
+
+                indicadores_indisponibilidade = (
+                    "api gemini indisponível",
+                    "erro da api gemini"
+                )
+
+                if any(
+                    indicador in texto_normalizado
+                    for indicador in indicadores_limite
+                ):
+                    raise LimiteRequisicoes(
+                        "Limite informado pelo especialista."
+                    )
+
+                if any(
+                    indicador in texto_normalizado
+                    for indicador in indicadores_indisponibilidade
+                ):
+                    raise ProvedorIndisponivel(
+                        "Indisponibilidade informada pelo especialista."
+                    )
+
             except Exception as erro:
 
                 erro_classificado = (

@@ -1,20 +1,32 @@
+# Processamento e análise de dados
 pandas
 numpy
-streamlit
-plotly
-networkx
-matplotlib
-psycopg[binary]
-requests
-httpx
-openai
-google-genai
-python-dotenv
 scikit-learn==1.8.0
 joblib
+pyarrow
+
+# Interfaces (Streamlit legado e Dash publicado)
+streamlit
 dash==4.5.1
 dash-bootstrap-components
-pyarrow
+plotly
+matplotlib
+
+# Mapas e geoprocessamento
 geopandas
 pyogrio
+
+# Banco de dados
+psycopg[binary]
+
+# Comunicação HTTP e provedores de modelos
+requests
+httpx
+google-genai
+openai
+
+# Configuração, validação e servidor
+python-dotenv
+jsonschema
+networkx
 gunicorn>=23,<24

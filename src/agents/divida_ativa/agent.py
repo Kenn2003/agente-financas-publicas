@@ -11,11 +11,6 @@ from .prompts import SYSTEM_PROMPT
 
 from .tools import (
     resumo_divida_ativa,
-    divida_por_mes,
-    distribuicao_faixas,
-    analisar_concentracao,
-    consultar_inscricoes,
-    auditar_divida_ativa,
     verificar_protecao_iptu_social,
 )
 
@@ -55,11 +50,6 @@ def monitorar_ferramenta(funcao):
 
 FERRAMENTAS = [
     monitorar_ferramenta(resumo_divida_ativa),
-    monitorar_ferramenta(divida_por_mes),
-    monitorar_ferramenta(distribuicao_faixas),
-    monitorar_ferramenta(analisar_concentracao),
-    monitorar_ferramenta(consultar_inscricoes),
-    monitorar_ferramenta(auditar_divida_ativa),
     monitorar_ferramenta(verificar_protecao_iptu_social),
 ]
 

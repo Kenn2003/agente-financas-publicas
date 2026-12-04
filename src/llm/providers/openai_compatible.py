@@ -3,32 +3,19 @@ import logging
 import re
 import time
 import traceback
-
 from copy import deepcopy
 
-from openai import (
-    OpenAI,
-    APIConnectionError,
-    APITimeoutError,
-    APIStatusError
-)
+from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 
-from src.llm.base import (
-    ProvedorLLM,
-    SolicitacaoLLM,
-    RespostaLLM,
-    ChamadaFerramenta
-)
-
+from src.llm.base import ChamadaFerramenta, ProvedorLLM, RespostaLLM, SolicitacaoLLM
 from src.llm.config import ConfiguracaoProvedor
-
 from src.llm.exceptions import (
     ErroConfiguracao,
     ErroNaoRecuperavel,
     LimiteRequisicoes,
     ProvedorIndisponivel,
+    RespostaInvalida,
     TempoLimiteExcedido,
-    RespostaInvalida
 )
 
 

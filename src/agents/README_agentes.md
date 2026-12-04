@@ -1,6 +1,6 @@
 # Agentes — Evolução pós-Sprint 05
 
-Sistema de Inteligência Tributária | Sprint 06 | Versão preliminar — 28/11/2026
+Sistema de Inteligência Tributária | Sprint 06 | Versão de entrega acadêmica — 30/11/2026
 
 Este documento registra as implementações posteriores à Sprint 05, com foco nas auditorias determinísticas, integração com a interface, governança e tolerância a falhas. Não substitui o README principal.
 
@@ -11,14 +11,18 @@ flowchart TD
     UI[Interface] --> O[Orquestrador]
     UI --> A[Auditoria determinística]
     O --> R[Roteamento com fallback]
-    R --> E[Cinco especialistas Gemini]
-    E --> F[34 ferramentas nativas]
+    R --> E[Cinco especialistas]
+    E --> G[Gemini principal e alternativo]
+    E --> X[Fallback externo Groq e OpenRouter]
+    G --> F
+    X --> F
+    F[34 ferramentas]
     F --> D[Bases municipais]
     O --> A
     A --> D
 ```
 
-As auditorias podem ser consumidas diretamente pela interface, sem requisições a modelos de linguagem. Os especialistas preservam o function calling nativo do Gemini. O orquestrador concentra roteamento, classificação de exceções, contexto, telemetria e controle de tentativas.
+As auditorias podem ser consumidas diretamente pela interface, sem requisições a modelos de linguagem. Os especialistas preservam o function calling nativo do Gemini e dispõem de execução externa com conversão das declarações das ferramentas para JSON Schema. O orquestrador concentra roteamento, classificação de exceções, contexto, telemetria e controle de tentativas.
 
 ## 2. Pontos de integração
 
@@ -156,22 +160,48 @@ O comando acima segue a rota determinística, sem LLM. Consultas em linguagem na
 
 O fallback do roteamento foi aprovado; a integração conversacional completa não foi aprovada neste teste. A causa da latência excessiva não foi determinada. A telemetria baseada em histórico não garante observação integral de chamadas interrompidas.
 
-### Validação integrada de 30/11/2026
-
-O registro `docs/evidencias/auditoria/60F_consolidacao_regressao_final.txt` reúne cinco consultas experimentais, uma por especialista. As cinco respostas foram concluídas após fallback para Groq em 30,1121 s acumulados (6,0224 s em média). A validação manual reportou 12/12 indicadores monetários e 23/23 indicadores não monetários corretos, mas também uma ocorrência temporal identificada como alucinação. A amostra é pequena, não compara provedores sob condições controladas e não equivale a uma avaliação de qualidade ou certificação. O próprio relatório registra ressalvas semânticas, contagem incompleta de tokens e ausência de conciliação contábil oficial.
-
-### Configuração proposta para a próxima revisão
+### Validação integrada e configuração de entrega — 30/11/2026
 
 ```dotenv
+LLM_PROVIDER_ORDER=gemini,groq,openrouter,deepseek
+LLM_GEMINI_ENABLED=true
+LLM_GROQ_ENABLED=true
+LLM_OPENROUTER_ENABLED=true
+LLM_DEEPSEEK_ENABLED=false
 GEMINI_MODEL=gemini-3.6-flash
 GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite
+GEMINI_MODEL_FALLBACK_ENABLED=true
+SPECIALIST_EXTERNAL_FALLBACK_ENABLED=true
 ```
 
-O código lê `GEMINI_MODEL` e, quando `GEMINI_MODEL_FALLBACK_ENABLED=true`, considera `GEMINI_FALLBACK_MODEL` como modelo alternativo. A disponibilidade dos identificadores depende da API e da conta utilizada.
+Configuração sem credenciais. As chaves devem permanecer no `.env` local, fora do Git. Groq utiliza `openai/gpt-oss-120b`; OpenRouter foi testado com `nvidia/nemotron-3.5-lightning:free`. A disponibilidade depende das contas, quotas e APIs.
 
-No roteamento, o fluxo usa os provedores habilitados na configuração. Nos especialistas, pode usar Gemini principal → modelo Gemini alternativo (se habilitado) → provedor compatível (se o fallback externo estiver habilitado). A alternância respeita a classificação de exceções, a restauração do histórico e as restrições de governança. Não repetir operações quando houver ferramentas já observadas ou telemetria insuficiente. Quotas compartilhadas podem impedir a recuperação.
+O roteamento utiliza a ordem de provedores habilitados. Os especialistas utilizam Gemini, alternância de modelo quando permitida pela política de exceções e fallback externo prioritariamente para Groq, seguido de OpenRouter quando elegível. A troca não é incondicional: exige histórico restaurado, telemetria disponível e ausência de chamadas ou evidências observadas na tentativa malsucedida. No ciclo externo, a execução de ferramentas impede nova tentativa automática em outro provedor após falha. As declarações das 34 ferramentas foram convertidas para JSON Schema e os argumentos são validados antes da execução.
 
-O fallback externo dos especialistas está implementado para Groq e OpenRouter, mas fica desativado por padrão e depende de credenciais/configuração. Ele só deve prosseguir quando a falha for recuperável, o histórico puder ser restaurado e não houver chamada de ferramenta ou evidência observada; não contorna bloqueios de governança. A duração de chamadas interrompidas pode continuar alta, e o uso de fallback não garante resposta correta.
+### Regressão integrada final (60A–60F)
+
+Cinco consultas reais, uma por domínio, sem simulação de falhas:
+
+| Domínio | Tempo (s) | Ferramenta | Status |
+|---|---:|---|---|
+| Receitas | 5,4507 | `consultar_receitas` | `ok` |
+| Despesas | 11,0766 | `consultar_execucao_atual` | `ok` |
+| Licitações | 4,0926 | `resumir_licitacoes` | `ok` |
+| Contratos | 4,9889 | `resumir_contratos` | `ok` |
+| Dívida ativa | 4,5033 | `resumo_divida_ativa` | `ok` |
+
+Tempo total: 30,1121 s; média: 6,0224 s. Cinco consultas concluídas, dez recuperações de falhas reais do Gemini (cinco no roteamento e cinco nos especialistas), cinco ferramentas executadas com sucesso e cinco evidências finais. A conferência manual identificou 12/12 valores monetários e 23/23 indicadores quantitativos e datas corretos em relação aos retornos das ferramentas. Não houve falhas finais nem erros de telemetria registrados. Isso não equivale a validação contábil independente ou garantia de ausência de alucinações.
+
+O benchmark 59G anterior concluiu 3/25 consultas; a regressão final concluiu 5/5. As amostras e condições são diferentes, portanto não permitem inferência causal ou estimativa de disponibilidade em produção. OpenRouter foi validado isoladamente em receitas (59G64), não em todos os domínios nem na cadeia integrada final.
+
+### Consumo pela interface
+
+
+O código lê `GEMINI_MODEL` e, quando `GEMINI_MODEL_FALLBACK_ENABLED=true`, considera `GEMINI_FALLBACK_MODEL` como modelo alternativo. A disponibilidade dos identificadores depende da API e da conta utilizada. No roteamento, provedores são usados conforme habilitação e ordem configuradas. Nos especialistas, o fallback depende da restauração do histórico, telemetria suficiente, classificação de erro recuperável e preservação das restrições de governança. Não deve repetir operações quando já houver ferramentas/evidências cuja execução não possa ser restaurada com segurança. Quotas compartilhadas e chamadas interrompidas ainda podem impedir ou atrasar a recuperação.
+
+O fallback externo está condicionado a `SPECIALIST_EXTERNAL_FALLBACK_ENABLED=true` e credenciais/modelos válidos. A alternância entre provedores não garante resposta correta. A interface recebe campos como `status`, `resposta`, `agentes_acionados`, `evidencias`, `governanca`, `falhas`, métricas e informação de fallback; deve distinguir falha de execução de resposta concluída e manter as ressalvas.
+
+As cinco consultas integradas reportadas concluíram em 30,1121 s acumulados (6,0224 s em média); a conferência manual encontrou 12/12 indicadores monetários e 23/23 quantitativos/datas corretos em relação às ferramentas, mas o registro 60F também aponta uma ocorrência temporal identificada como alucinação. Outra documentação resume cinco domínios como status `ok` e não identificou alucinação monetária. As amostras são pequenas e não equivalem a validação contábil independente, comparação controlada de provedores ou certificação. A resposta de despesas sobre exercício em andamento e afirmações textuais parcialmente não sustentadas permanecem ressalvas a acompanhar. OpenRouter foi validado isoladamente em receitas; DeepSeek está desabilitado na configuração registrada.
 
 ## 5. Governança
 
@@ -187,5 +217,12 @@ O fallback externo dos especialistas está implementado para Groq e OpenRouter, 
 - Confirmar cobertura e precisão da telemetria em falhas e tentativas interrompidas.
 - Rever limites de tempo efetivos dos especialistas e custo/quotas dos provedores.
 - Regressão global da aplicação após a integração do fallback externo.
+- Integração da interface com os retornos determinísticos e estruturados ainda requer confirmação.
+- Limites de requisições do Gemini persistem; a disponibilidade futura de todos os provedores é incerta.
+- A contagem de tokens dos especialistas permanece incompleta; a telemetria não garante observação de chamadas interrompidas.
+- A regressão final cobre cinco consultas, não todas as combinações das 34 ferramentas.
+- A resposta de despesas afirmou incorretamente que o exercício de 2025 estava em andamento. Nos cinco domínios houve afirmações textuais não integralmente sustentadas pelas evidências. Não foram identificadas alucinações monetárias na amostra.
+- A validação contábil, documental e jurídica independente permanece pendente.
+- OpenRouter possui validação isolada em receitas; DeepSeek está desabilitado.
 
-A versão preliminar destina-se à integração acadêmica, não à operação tributária em produção. As evidências experimentais anteriores não constituem certificação da versão atual.
+A versão destina-se à integração e demonstração acadêmica, não à operação tributária em produção. O fallback melhora a tolerância a falhas, mas não garante a veracidade de toda resposta gerada. As evidências experimentais não constituem certificação do sistema.

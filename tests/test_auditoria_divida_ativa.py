@@ -271,8 +271,4 @@ def test_ferramentas_registradas():
         for ferramenta in FERRAMENTAS
     ]
 
-    assert nomes.count("auditar_divida_ativa") == 1
-
-    assert nomes.count(
-        "verificar_protecao_iptu_social"
-    ) == 1
+    assert nomes == ["resumo_divida_ativa", "verificar_protecao_iptu_social"]
